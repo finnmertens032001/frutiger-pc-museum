@@ -7,71 +7,7 @@ import { C, CursorId, drawButton, drawHScroll, drawVScroll, FONT_H, Gfx, inRect,
 import { printDocument } from './win31Print';
 import type { KeyLike } from './win31Types';
 import { Content, Desktop, Frame, Menu, MouseEv, WINDIR } from './win31Wm';
-import { scramble } from './win31WriteDoc';
-
-export interface TermSettings {
-  phone: string;
-  timeout: number;
-  redial: boolean;
-  signal: boolean;
-  emulation: 'tty' | 'vt100' | 'vt52';
-  lineWrap: boolean;
-  localEcho: boolean;
-  sound: boolean;
-  crIn: boolean;
-  crOut: boolean;
-  columns: number;
-  block: boolean;
-  blink: boolean;
-  bufferLines: number;
-  winKeys: boolean;
-  baud: number;
-  dataBits: number;
-  stopBits: string;
-  parity: string;
-  flow: string;
-  port: string;
-  dialPrefix: string;
-  dialSuffix: string;
-  hangup: string;
-  originate: string;
-  textFlow: string;
-  binary: string;
-  keys: Array<[string, string]>;
-  showKeys: boolean;
-}
-
-export const defaultSettings = (): TermSettings => ({
-  phone: '',
-  timeout: 30,
-  redial: false,
-  signal: false,
-  emulation: 'vt100',
-  lineWrap: true,
-  localEcho: false,
-  sound: true,
-  crIn: false,
-  crOut: false,
-  columns: 80,
-  block: true,
-  blink: true,
-  bufferLines: 100,
-  winKeys: true,
-  baud: 1200,
-  dataBits: 8,
-  stopBits: '1',
-  parity: 'None',
-  flow: 'Xon/Xoff',
-  port: 'None',
-  dialPrefix: 'ATDT',
-  dialSuffix: '',
-  hangup: '+++ATH',
-  originate: 'ATQ0V1E1S0=0',
-  textFlow: 'Standard Flow Control',
-  binary: 'XModem/CRC',
-  keys: Array.from({ length: 8 }, () => ['', ''] as [string, string]),
-  showKeys: false,
-});
+import { decodeTrm, defaultSettings, encodeTrm, TermSettings } from './win31TermSettings';
 
 const FILTERS: Array<[string, string]> = [
   ['Terminal Files (*.TRM)', '*.TRM'],
@@ -82,7 +18,6 @@ const TEXT_FILTERS: Array<[string, string]> = [
   ['All Files (*.*)', '*.*'],
 ];
 const ALL_FILTERS: Array<[string, string]> = [['All Files (*.*)', '*.*']];
-const MAGIC = 'TRM\u00ff';
 const BAUDS = [110, 300, 600, 1200, 2400, 4800, 9600, 19200];
 const ROW = FONT_H.mono;
 const KEYS_H = 46;
@@ -431,14 +366,7 @@ export class Terminal implements Content {
 
   private load(path: string): void {
     const raw = this.ui.readFile(path);
-    let s: TermSettings | null = null;
-    if (raw?.startsWith(MAGIC)) {
-      try {
-        s = { ...defaultSettings(), ...JSON.parse(scramble(raw.slice(MAGIC.length))) };
-      } catch {
-        s = null;
-      }
-    }
+    const s = raw === null ? null : decodeTrm(raw);
     if (!s) {
       msgBox(this.ui, 'Terminal', raw === null ? `Cannot find the ${leafOf(path)} file.` : 'This is not a valid Terminal settings file.', 'excl', ['OK']);
       return;
@@ -449,13 +377,9 @@ export class Terminal implements Content {
     this.retitle();
   }
 
-  public static encode(s: TermSettings): string {
-    return MAGIC + scramble(JSON.stringify(s));
-  }
-
   private save(path: string, then?: () => void): void {
     const full = /\.[A-Z0-9]*$/i.test(leafOf(path)) ? path : `${path}.TRM`;
-    if (!this.ui.writeFile(full, Terminal.encode(this.s), 2192)) {
+    if (!this.ui.writeFile(full, encodeTrm(this.s), 2192)) {
       msgBox(this.ui, 'Terminal', `Cannot create the ${full} file.\n\nMake sure that the path and filename are correct.`, 'stop', ['OK']);
       return;
     }
