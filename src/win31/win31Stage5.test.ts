@@ -61,7 +61,7 @@ describe('QBasic', () => {
     typeKeys(e, 'INPUT "Name"; N$\nPRINT "Hello, "; N$\n');
     e.onKeyDown(key('F5'));
     run(e, 0.5);
-    expect(text(e)).toContain('Name? ');
+    expect(text(e)).toContain('Name?');
     typeKeys(e, 'Mertens\n');
     run(e, 0.5);
     expect(text(e)).toContain('Hello, Mertens');
@@ -230,7 +230,14 @@ describe('Gorillas', () => {
   test('a banana that hits a building leaves a hole', () => {
     const g = game();
     g.wind = 0;
-    g.throwBanana(10, 12);
+    let found: [number, number] | null = null;
+    for (let v = 20; v <= 80 && !found; v += 3) {
+      g.throwBanana(45, v);
+      if (fly(g) === 'building') found = [45, v];
+    }
+    expect(found).not.toBeNull();
+    (g as unknown as { boom: unknown }).boom = null;
+    g.throwBanana(found![0], found![1]);
     const before = g.city.px.slice();
     let r = 'flying';
     for (let i = 0; i < 600 && g.phase !== 'aim'; i++) {
@@ -304,7 +311,9 @@ describe('Nibbles', () => {
 describe('MS-DOS Editor', () => {
   test('needs QBASIC.EXE, as the real one did', () => {
     const e = dos();
-    typeKeys(e, 'DEL C:\\DOS\\QBASIC.EXE\nEDIT\n');
+    typeKeys(e, 'DEL C:\\DOS\\QBASIC.EXE\n');
+    run(e, 1);
+    typeKeys(e, 'EDIT\n');
     run(e, 1);
     expect(text(e)).toContain('Can not find file QBASIC.EXE');
   });

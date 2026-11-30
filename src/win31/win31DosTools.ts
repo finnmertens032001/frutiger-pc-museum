@@ -270,15 +270,15 @@ export class MsdProgram implements TextProgram {
       const col = i < 7 ? 0 : 1;
       const row = 2 + (i < 7 ? i : i - 7) * 3;
       const x = 2 + col * 40;
-      s.fill(x, row, 19, 1, ' ', BAR);
+      s.fill(x, row, 18, 1, ' ', BAR);
       s.text(x + 1, row, label, BAR);
       const k = label.toUpperCase().indexOf(key);
       if (k >= 0) s.put(x + 1 + k, row, label[k], 0x7f);
-      for (let c = 0; c < 19; c++) s.put(x + 1 + c, row + 1, '\u2580', 0x10);
-      s.put(x + 19, row, '\u2584', 0x10);
+      for (let c = 0; c < 18; c++) s.put(x + 1 + c, row + 1, '\u2580', 0x10);
+      s.put(x + 18, row, '\u2584', 0x10);
       this.summary(key)
         .split('\n')
-        .forEach((l, n) => s.text(x + 21, row + n, l.slice(0, 18), 0x1f));
+        .forEach((l, n) => s.text(x + 20, row + n, l.slice(0, 19), 0x1f));
     });
     s.fill(0, 24, 80, 1, ' ', BAR);
     s.text(1, 24, 'Press ALT for menu, or press highlighted letter, or F3 to quit MSD.', BAR);
