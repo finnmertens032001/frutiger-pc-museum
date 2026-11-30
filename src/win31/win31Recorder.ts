@@ -2,7 +2,7 @@
 import { aboutBox, Dialog, msgBox } from './win31Dialog';
 import { fileDialog } from './win31FileDlg';
 import { leafOf, parentOf } from './win31Fs';
-import { C, Gfx, Rect, theme } from './win31Gfx';
+import { Gfx, Rect, theme } from './win31Gfx';
 import type { KeyLike } from './win31Types';
 import { Content, Desktop, Frame, Menu, MouseEv, WINDIR } from './win31Wm';
 import { scramble } from './win31WriteDoc';
@@ -354,7 +354,6 @@ export class Recorder implements Content {
       g.text(r.x + 6, y, m.shortcut.toLowerCase(), on ? theme.hiliteText : theme.windowText);
       g.text(r.x + 120, y, m.name, on ? theme.hiliteText : theme.windowText);
     });
-    if (!this.macros.length) g.text(r.x + 6, r.y + 4, '', C.black);
   }
 
   public onMouse(ev: MouseEv): void {
