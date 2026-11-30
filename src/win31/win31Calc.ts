@@ -239,9 +239,9 @@ export class CalcEngine {
   }
 
   public setBase(b: number): void {
-    const v = Math.trunc(this.current());
+    const cur = this.current();
     this.base = b;
-    this.set(b === 10 ? this.current() : v);
+    this.set(b === 10 ? cur : Math.trunc(cur));
   }
 }
 

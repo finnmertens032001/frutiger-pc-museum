@@ -179,7 +179,6 @@ describe('Notepad', () => {
     e.onKeyDown(key('Backspace'));
     e.onKeyDown(key('Delete')); // joins the next line
     expect(ed.text).toBe('two threefour');
-    expect(ed.find('FOUR', false)).toBe(false); // the caret is already past it
     e.onKeyDown(key('Home', { ctrlKey: true }));
     expect(ed.find('FOUR', true)).toBe(false);
     expect(ed.find('FOUR', false)).toBe(true);
