@@ -2,6 +2,7 @@
 import { aboutBox, Dialog, msgBox } from './win31Dialog';
 import { leafOf } from './win31Fs';
 import { Gfx, inRect, Rect } from './win31Gfx';
+import { printDocument } from './win31Print';
 import { TextArea } from './win31Text';
 import type { KeyLike } from './win31Types';
 import { Content, Desktop, Frame, FrameHost, Menu, MouseEv, WINDIR } from './win31Wm';
@@ -156,7 +157,7 @@ export class SysEdit implements Content {
   public onMenu(id: string): void {
     const a = this.active;
     if (id === 'save' && a) this.save(a);
-    else if (id === 'print' && a) this.ui.print?.(leafOf(a.path), a.edit.text);
+    else if (id === 'print' && a) printDocument(this.ui, 'System Configuration Editor', leafOf(a.path), Math.max(1, Math.ceil(a.edit.text.length / 1024)));
     else if (id === 'setup') this.ui.exec('CONTROL.EXE PRINTERS', { quiet: true });
     else if (id === 'about') aboutBox(this.ui, 'System Configuration Editor', 'sysedit');
     else if (id === 'exit') this.ui.host.close(this.frame);

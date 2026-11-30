@@ -1468,7 +1468,7 @@ export class Desktop {
     if (this.wake()) return;
     if (this.busy > 0) return;
     if (this.hung) {
-      this.playSound('SystemDefault');
+      this.playEvent('SystemDefault');
       return;
     }
     if (this.lock && !inRect(this.lock.rect(), x, y)) return;
