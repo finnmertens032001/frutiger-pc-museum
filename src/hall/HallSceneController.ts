@@ -299,6 +299,11 @@ export class HallSceneController {
     this.activeStation?.resetMachine();
   }
 
+  public stationPanelAction(id: string): void {
+    this.activeStation?.onPanelAction?.(id);
+    this.emitHud();
+  }
+
   public leanInTo(stationId: StationId): void {
     const target = findStationById(this.stations, stationId);
     if (!target) return;
@@ -351,6 +356,7 @@ export class HallSceneController {
       crouching: this.player.crouching,
       stationBootPhase: this.activeStation?.getBootPhase() ?? '',
       stationHint: this.activeStation?.getHintText() ?? '',
+      stationPanel: this.activeStation?.getPanel?.() ?? [],
     });
   }
 
@@ -365,7 +371,9 @@ export class HallSceneController {
 
     // When leaned into a computer: Esc or Tab leans back out, otherwise route keys directly to OS
     if (this.activeStation) {
-      if (e.key === 'Escape' || e.key === 'Tab') {
+      // Esc leans out unless the machine is showing something that Esc closes (a menu, SETUP)
+      const escToMachine = e.key === 'Escape' && (this.activeStation.wantsEscape?.() ?? false);
+      if ((e.key === 'Escape' && !escToMachine) || e.key === 'Tab') {
         e.preventDefault();
         this.leanOut();
         return;

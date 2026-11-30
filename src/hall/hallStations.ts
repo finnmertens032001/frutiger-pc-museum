@@ -21,7 +21,13 @@ import { buildEntireDeskScene, DeskSceneRefs } from '../scene/deskProps';
 import { buildEntireImacG4Scene, ImacG4SceneRefs } from '../scene/imacG4Props';
 import { buildEntireImacScene, ImacSceneRefs } from '../scene/imacProps';
 import { buildEntireMacScene, MacSceneRefs } from '../scene/macProps';
-import { HALL_STATIONS, StationId, StationMeta } from './hallTypes';
+import { playWin31Sound } from '../audio/win31Audio';
+import { Win31Engine } from '../win31/win31Engine';
+import { buildWin31StationProps, Win31SceneRefs } from '../win31/win31Props';
+import { renderWin31Screen } from '../win31/win31Renderer';
+import { Win31FloppyId } from '../win31/win31Types';
+import { FLOPPY_SPECS } from '../win31/win31Vfs';
+import { HALL_STATIONS, StationId, StationMeta, StationPanelItem } from './hallTypes';
 
 export interface HallStationHandle {
   meta: StationMeta;
@@ -42,6 +48,11 @@ export interface HallStationHandle {
   onKeyUp: (e: KeyboardEvent) => void;
   resetMachine: () => void;
   dispose: () => void;
+  /** True while the machine shows something that Esc should close instead of leaning out. */
+  wantsEscape?: () => boolean;
+  /** Switches shown in the hardware panel while leaned in. */
+  getPanel?: () => StationPanelItem[];
+  onPanelAction?: (id: string) => void;
 }
 
 const _vec = new THREE.Vector3();
@@ -76,6 +87,7 @@ const STATION_SCALES: Record<StationId, number> = {
   imac_g3: 1.30,
   imac_g4: 1.28,
   dos_pc: 0.82,
+  win31: 0.8,
   win95: 0.78,
 };
 
@@ -833,6 +845,253 @@ export function buildAllHallStations(
           degauss = 1;
           onSync();
         },
+        dispose: () => tex.dispose(),
+      });
+    } else if (meta.id === 'win31') {
+      let engine = new Win31Engine(true);
+      const wire = (en: Win31Engine) => {
+        en.onSound = (kind) => playWin31Sound(kind);
+        if (import.meta.env.DEV) (window as unknown as { __win31?: Win31Engine }).__win31 = en;
+      };
+      wire(engine);
+      let curW = engine.screenWidth;
+      let curH = engine.screenHeight;
+      const canvas = document.createElement('canvas');
+      canvas.width = curW;
+      canvas.height = curH;
+      const ctx = canvas.getContext('2d')!;
+      const makeTex = () => {
+        const t = new THREE.CanvasTexture(canvas);
+        t.colorSpace = THREE.SRGBColorSpace;
+        t.minFilter = THREE.LinearFilter;
+        t.magFilter = THREE.LinearFilter;
+        t.generateMipmaps = false;
+        t.anisotropy = maxAniso;
+        return t;
+      };
+      let tex = makeTex();
+
+      const refs: Win31SceneRefs = buildWin31StationProps(modelGroup, tex, maxAniso, isSoftwareGl);
+      modelGroup.scale.setScalar(stationScale);
+      enableStationShadows(modelGroup, isSoftwareGl);
+      setPartsVisible(refs.firstPersonParts, false);
+
+      let warm = 1;
+      let degauss = 0;
+      let handX = 0;
+      let handZ = 0;
+      let curX = 0;
+      let curZ = 0;
+      let clickAnim = 0;
+      const fingerAnim = [0, 0, 0, 0];
+      let idleAcc = 0;
+      let wasPowered = engine.powered;
+
+      renderWin31Screen(ctx, engine);
+      tex.needsUpdate = true;
+      engine.dirty = false;
+
+      const lit = (mat: THREE.MeshStandardMaterial, on: boolean, strength = 1.6) => {
+        const v = on ? strength : 0;
+        if (mat.emissiveIntensity !== v) mat.emissiveIntensity = v;
+      };
+      const cycleFloppy = () => {
+        const order: Array<Win31FloppyId | null> = [null, ...FLOPPY_SPECS.map((f) => f.id)];
+        const next = order[(order.indexOf(engine.inserted) + 1) % order.length] ?? null;
+        if (next) engine.insertFloppy(next);
+        else engine.ejectFloppy();
+      };
+      const factoryReset = () => {
+        Win31Engine.clearStorage();
+        engine = new Win31Engine(false);
+        wire(engine);
+        engine.powerToggle();
+        degauss = 1;
+        warm = 0;
+        onSync();
+      };
+      const hardware = (action: string) => {
+        if (action === 'power') {
+          engine.powerToggle();
+          if (engine.powered) degauss = 1;
+        } else if (action === 'turbo') {
+          engine.toggleTurbo();
+        } else if (action === 'reset') {
+          engine.pressReset();
+        } else if (action === 'eject') {
+          engine.ejectFloppy();
+        } else if (action === 'brightness' || action === 'contrast') {
+          engine.adjustPicture(action);
+        } else if (action === 'degauss') {
+          degauss = 1;
+          playWin31Sound('degauss');
+        }
+      };
+
+      handles.push({
+        meta,
+        root,
+        interactCollider,
+        screenHitMesh: refs.crtHitMesh,
+        firstPersonParts: refs.firstPersonParts,
+        hardwareHitObjects: refs.hardwareHitMeshes,
+        getScreenWorldCenter: (out) => refs.crtHitMesh.getWorldPosition(out),
+        getLeanPose: (fit, outPos, outTarget) => {
+          if (fit) {
+            return computeFitScreenPose(refs.crtHitMesh, 0.3 * stationScale, 42, 0.7, outPos, outTarget);
+          }
+          worldFromLocal(0.05, 0.6, 1.06, outPos);
+          worldFromLocal(0.04, 0.33, -0.14, outTarget);
+          return 48;
+        },
+        getBootPhase: () => engine.statusText(),
+        getHintText: () =>
+          'Type MS-DOS commands (DIR, HELP, EDIT, MEM, FORMAT A:, SCANDISK, DEFRAG) · Click the power switch, turbo, reset or a floppy',
+        wantsEscape: () => engine.wantsEscape,
+        getPanel: () => {
+          const disk = FLOPPY_SPECS.find((f) => f.id === engine.inserted);
+          return [
+            { id: 'power', label: 'Power switch', value: engine.powered ? 'On' : 'Off' },
+            { id: 'reset', label: 'Reset button', value: 'Press' },
+            { id: 'turbo', label: 'Turbo', value: engine.settings.turbo ? '66 MHz' : '33 MHz' },
+            { id: 'floppy', label: 'Drive A:', value: disk ? disk.subtitle : 'Empty' },
+            { id: 'sound', label: 'Sound', value: engine.settings.sound === 'sb16' ? 'Sound Blaster 16' : 'PC speaker only' },
+            { id: 'factory', label: 'Reset to factory', value: '' },
+          ];
+        },
+        onPanelAction: (id) => {
+          if (id === 'floppy') cycleFloppy();
+          else if (id === 'sound') engine.setSoundDevice(engine.settings.sound === 'sb16' ? 'speaker' : 'sb16');
+          else if (id === 'factory') factoryReset();
+          else hardware(id);
+          onSync();
+        },
+        tick: (dt, elapsed, isActive, handsVisible) => {
+          setPartsVisible(refs.firstPersonParts, handsVisible);
+          idleAcc += dt;
+          if (isActive || idleAcc > 0.3) {
+            engine.tick(isActive ? dt : idleAcc);
+            idleAcc = 0;
+            if (curW !== engine.screenWidth || curH !== engine.screenHeight) {
+              curW = engine.screenWidth;
+              curH = engine.screenHeight;
+              canvas.width = curW;
+              canvas.height = curH;
+              const old = tex;
+              tex = makeTex();
+              refs.crtShaderMat.uniforms.tScreen.value = tex;
+              refs.crtShaderMat.uniforms.uResY.value = curH;
+              old.dispose();
+              engine.dirty = true;
+            }
+            if (engine.dirty) {
+              renderWin31Screen(ctx, engine);
+              tex.needsUpdate = true;
+              engine.dirty = false;
+            }
+          }
+
+          const powered = engine.powered;
+          if (powered !== wasPowered) {
+            wasPowered = powered;
+            hallAudio.setStationPowered('win31', powered);
+          }
+          // The picture grows from a dot as the tube warms up and collapses when power is cut
+          const tubeOn = powered && engine.bootPhase !== 'warmup';
+          warm += ((tubeOn ? 1 : 0) - warm) * (1 - Math.exp(-(tubeOn ? 2.4 : 7) * dt));
+          degauss = Math.max(0, degauss - dt * 1.2);
+          const u = refs.crtShaderMat.uniforms;
+          u.uTime.value = elapsed;
+          u.uWarmup.value = warm;
+          u.uPower.value = warm > 0.02 ? 1 : 0;
+          u.uDegauss.value = degauss;
+          u.uBrightness.value = engine.settings.brightness;
+          u.uContrast.value = engine.settings.contrast * 1.05;
+          refs.brightnessKnob.rotation.y = (engine.settings.brightness - 1) * 4;
+          refs.contrastKnob.rotation.y = (engine.settings.contrast - 1) * 4;
+
+          refs.setMhzDigits(engine.settings.turbo ? '66' : '33', powered);
+          lit(refs.powerLedMat, powered);
+          lit(refs.turboLedMat, powered && engine.settings.turbo);
+          lit(refs.hddLedMat, powered && engine.hddLed > 0, 2.2);
+          lit(refs.fddLedMat, powered && engine.fddLed > 0, 2.2);
+          lit(refs.crtLedMat, powered);
+          lit(refs.speakerLedMat, powered && engine.settings.sound === 'sb16');
+          lit(refs.lockLedMats[0]!, powered && engine.num);
+          lit(refs.lockLedMats[1]!, powered && engine.caps);
+          lit(refs.lockLedMats[2]!, powered && engine.scrollLock);
+
+          for (const f of refs.floppyMeshes) {
+            const ins = engine.inserted === f.id;
+            const k = 1 - Math.exp(-10 * dt);
+            f.group.position.lerp(ins ? refs.fddSeatedPos : f.restPos, k);
+            f.group.quaternion.slerp(ins ? refs.fddSeatedQuat : f.restQuat, k);
+          }
+
+          if (!isActive) return;
+          curX += (handX - curX) * (1 - Math.exp(-16 * dt));
+          curZ += (handZ - curZ) * (1 - Math.exp(-16 * dt));
+          refs.mouseGroup.position.set(refs.mouseHome.x + curX * 0.06, refs.mouseHome.y, refs.mouseHome.z + curZ * 0.05);
+          refs.rightArmGroup.position.set(refs.mouseHome.x + curX * 0.06, 0.043, refs.mouseHome.z + curZ * 0.05);
+          clickAnim = Math.max(0, clickAnim - dt * 7);
+          refs.rightIndexFinger.rotation.x = -clickAnim * 0.22;
+          for (let i = 0; i < 4; i++) {
+            fingerAnim[i] = Math.max(0, fingerAnim[i] - dt * 7);
+            if (refs.leftFingers[i]) refs.leftFingers[i].rotation.x = -fingerAnim[i] * 0.24;
+          }
+          for (let k = 0; k < refs.keyPressOffsets.length; k++) {
+            if (refs.keyPressOffsets[k] > 0.001) {
+              refs.keyPressOffsets[k] = Math.max(0, refs.keyPressOffsets[k] - dt * 8);
+              _offMat.makeTranslation(0, -refs.keyPressOffsets[k] * 0.006, 0);
+              _tmpMat.multiplyMatrices(refs.keycapBaseMatrices[k], _offMat);
+              refs.keycapsInstanced.setMatrixAt(k, _tmpMat);
+              refs.keycapsInstanced.instanceMatrix.needsUpdate = true;
+            }
+          }
+        },
+        onPointerMove: (rc) => {
+          const hits = rc.intersectObject(refs.crtHitMesh, false);
+          if (hits.length > 0 && hits[0].uv) {
+            handX = hits[0].uv.x * 2 - 1;
+            handZ = 1 - hits[0].uv.y * 2;
+            return 'screen';
+          }
+          return rc.intersectObjects(refs.hardwareHitMeshes, true).length > 0 ? 'hardware' : 'none';
+        },
+        onPointerDown: (rc) => {
+          hallAudio.unlock();
+          if (rc.intersectObject(refs.crtHitMesh, false).length > 0) {
+            clickAnim = 1;
+            return true;
+          }
+          const hw = rc.intersectObjects(refs.hardwareHitMeshes, true);
+          if (hw.length > 0) {
+            const u = hw[0].object.userData;
+            if (u.floppyId) {
+              if (u.floppyId === engine.inserted) engine.ejectFloppy();
+              else engine.insertFloppy(u.floppyId as Win31FloppyId);
+            } else if (u.hardwareAction) {
+              hardware(u.hardwareAction as string);
+            }
+            onSync();
+            return true;
+          }
+          return false;
+        },
+        onPointerUp: () => {},
+        onKeyDown: (e) => {
+          const handled = engine.onKeyDown(e);
+          if (handled) {
+            playWin31Sound('key');
+            fingerAnim[e.code.length % 4] = 1;
+            const idx = refs.keyIndexByCode.get(e.code);
+            if (idx !== undefined) refs.keyPressOffsets[idx] = 1;
+            onSync();
+          }
+          return handled;
+        },
+        onKeyUp: () => {},
+        resetMachine: factoryReset,
         dispose: () => tex.dispose(),
       });
     } else if (meta.id === 'win95') {

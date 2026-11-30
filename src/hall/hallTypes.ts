@@ -3,6 +3,7 @@ export type StationId =
   | 'imac_g3'
   | 'imac_g4'
   | 'dos_pc'
+  | 'win31'
   | 'win95';
 
 export type QualityLevel = 'low' | 'medium' | 'high';
@@ -23,6 +24,17 @@ export interface StationMeta {
   rotY: number;
   /** World-space position of the station desk center surface */
   deskTopY: number;
+  /** Label on the Quick Lean bar; defaults to the year and the first word of the name. */
+  quickLabel?: string;
+  /** Full plaque heading and a museum note; the plaque uses a compact layout when set. */
+  plaqueTitle?: string;
+  plaqueNote?: [string, string];
+}
+
+export interface StationPanelItem {
+  id: string;
+  label: string;
+  value: string;
 }
 
 export interface HallHudState {
@@ -45,6 +57,7 @@ export interface HallHudState {
   crouching: boolean;
   stationBootPhase: string;
   stationHint: string;
+  stationPanel: StationPanelItem[];
 }
 
 export const HALL_STATIONS: StationMeta[] = [
@@ -93,6 +106,23 @@ export const HALL_STATIONS: StationMeta[] = [
     position: [3.4, 0, 6.2],
     rotY: -Math.PI / 2,
     deskTopY: 0.78,
+  },
+  {
+    id: 'win31',
+    name: '486 DX2-66 PC',
+    year: 1994,
+    osLabel: 'MS-DOS 6.22 and Windows 3.1',
+    specs: '66 MHz 486 DX2 · 8 MB RAM · 420 MB disk · 15" SVGA CRT',
+    table: 'windows',
+    position: [3.4, 0, 4.2],
+    rotY: -Math.PI / 2,
+    deskTopY: 0.78,
+    quickLabel: '1994 Win 3.1',
+    plaqueTitle: '486 DX2-66, MS-DOS 6.22 and Windows 3.1 (1994)',
+    plaqueNote: [
+      'Catalogued 2101. Its owners typed commands to start their programs',
+      'and carried their work on magnetic disks of 1.44 megabytes each.',
+    ],
   },
   {
     id: 'win95',
