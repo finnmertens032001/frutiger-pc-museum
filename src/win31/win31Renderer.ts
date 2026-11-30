@@ -1,5 +1,5 @@
 import { WIN31_BORDER_X, WIN31_BORDER_Y, WIN31_GFX_BORDER, type Win31Engine } from './win31Engine';
-import { Bitmap, colorRgb, CURSORS, FONT_H, FontId, Gfx, nearestPalette, setTextMeasurer, WIN_PALETTE } from './win31Gfx';
+import { AnyFont, Bitmap, colorRgb, CURSORS, Face, FONT_H, FontId, Gfx, nearestPalette, parseFace, setTextMeasurer, WIN_PALETTE } from './win31Gfx';
 import { getIcon, ICON_TRANSPARENT } from './win31Icons';
 import { TEXT_COLS, TEXT_ROWS } from './win31Screen';
 import { drawSplash } from './win31Splash';
@@ -184,22 +184,47 @@ const FONT_CSS: Record<FontId, { css: string; base: number; cut: number }> = {
   mono: { css: '13px "Liberation Mono", "Courier New", Courier, monospace', base: 11, cut: 90 },
 };
 
+const SANS = '"Liberation Sans", Arial, Helvetica, sans-serif';
+const FAMILY_CSS: Record<string, string> = {
+  'Courier New': '"Liberation Mono", "Courier New", Courier, monospace',
+  'Times New Roman': '"Liberation Serif", "Times New Roman", Times, serif',
+  'MS Serif': '"Liberation Serif", "Times New Roman", Times, serif',
+};
+type FontInfo = { css: string; base: number; cut: number; h: number; pad: number };
+const fontInfos = new Map<string, FontInfo>();
+
+/** How a font is drawn: the built-in faces, or a family, size and style a document asks for. */
+function fontInfo(font: AnyFont): FontInfo {
+  let f = fontInfos.get(font);
+  if (!f) {
+    if (font[0] === '@') {
+      const p = parseFace(font as Face);
+      const bold = p.bold || p.family === 'System';
+      f = { css: `${p.italic ? 'italic ' : ''}${bold ? 'bold ' : ''}${p.px}px ${FAMILY_CSS[p.family] ?? SANS}`, base: Math.round(p.px * 0.93), cut: 95, h: Math.round(p.px * 1.2), pad: p.italic ? Math.ceil(p.px / 4) : 0 };
+    } else {
+      f = { ...FONT_CSS[font as FontId], h: FONT_H[font as FontId], pad: 0 };
+    }
+    fontInfos.set(font, f);
+  }
+  return f;
+}
+
 let measureCtx: CanvasRenderingContext2D | null = null;
 const advances = new Map<string, number>();
 
-function advance(font: FontId, ch: string): number {
+function advance(font: AnyFont, ch: string): number {
   const key = font + ch;
   let a = advances.get(key);
   if (a === undefined) {
     if (!measureCtx) measureCtx = document.createElement('canvas').getContext('2d')!;
-    measureCtx.font = FONT_CSS[font].css;
+    measureCtx.font = fontInfo(font).css;
     a = Math.max(1, Math.round(measureCtx.measureText(ch).width));
     advances.set(key, a);
   }
   return a;
 }
 
-function measure(str: string, font: FontId): number {
+function measure(str: string, font: AnyFont): number {
   let n = 0;
   for (const ch of str) n += advance(font, ch);
   return n;
@@ -208,16 +233,16 @@ function measure(str: string, font: FontId): number {
 const winGlyphs = new Map<string, HTMLCanvasElement | null>();
 
 /** One letter as a hard-edged bitmap in a palette colour (no smoothing), or null for a blank. */
-function winGlyph(font: FontId, ch: string, color: number): HTMLCanvasElement | null {
-  const key = `${font}${color}${ch}`;
+function winGlyph(font: AnyFont, ch: string, color: number): HTMLCanvasElement | null {
+  const key = `${font}|${color}${ch}`;
   const hit = winGlyphs.get(key);
   if (hit !== undefined) return hit;
   let out: HTMLCanvasElement | null = null;
   if (ch.trim()) {
-    const f = FONT_CSS[font];
+    const f = fontInfo(font);
     const c = document.createElement('canvas');
-    c.width = advance(font, ch) + 2;
-    c.height = FONT_H[font];
+    c.width = advance(font, ch) + 2 + f.pad;
+    c.height = f.h;
     const g = c.getContext('2d', { willReadFrequently: true })!;
     g.font = f.css;
     g.textBaseline = 'alphabetic';
@@ -340,7 +365,7 @@ class CanvasGfx implements Gfx {
     this.ctx.restore();
   }
 
-  text(x: number, y: number, str: string, c: number, font: FontId = 'sys'): void {
+  text(x: number, y: number, str: string, c: number, font: AnyFont = 'sys'): void {
     let px = Math.round(x);
     const py = Math.round(y);
     const ink = nearestPalette(c);

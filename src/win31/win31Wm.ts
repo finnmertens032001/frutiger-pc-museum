@@ -717,6 +717,8 @@ export class Desktop {
   public fs: WinFs;
   /** Text on the Clipboard (Cut, Copy and Paste share it between programs). */
   public clipboard = '';
+  /** A picture on the Clipboard (cut or copied in Paintbrush); text and picture replace each other. */
+  public clipPicture: Bitmap | null = null;
   public mx = SCREEN_W / 2;
   public my = SCREEN_H / 2;
   public cursor: CursorId = 'arrow';
@@ -938,13 +940,14 @@ export class Desktop {
     return !!l && !!l.dir.files[l.name];
   }
 
-  public writeFile(path: string, content: string): boolean {
+  /** `size` is the length the file has on disk when its stored text is not byte for byte what a real file holds. */
+  public writeFile(path: string, content: string, size?: number): boolean {
     const l = this.locate(path);
     const name = l ? to83(l.name) : null;
     if (!l || !name || l.dir.dirs[name]) return false;
     const now = this.sys.now();
     const old = l.dir.files[name];
-    l.dir.files[name] = { name, content, size: textSize(content), attr: old?.attr ?? 'A', date: fmtDate(now), time: fmtTime(now) };
+    l.dir.files[name] = { name, content, size: size ?? textSize(content), attr: old?.attr ?? 'A', date: fmtDate(now), time: fmtTime(now) };
     this.sys.changed();
     return true;
   }

@@ -15,6 +15,27 @@ export const C = {
 export type FontId = 'sys' | 'sans' | 'title' | 'serif' | 'mono';
 export const FONT_H: Record<FontId, number> = { sys: 16, sans: 13, title: 36, serif: 18, mono: 15 };
 
+/** A typeface the user picked in a document: "@family,points,flags" where flags hold b (bold) and i (italic). */
+export type Face = `@${string}`;
+export type AnyFont = FontId | Face;
+
+export const FACE_NAMES = ['Arial', 'Courier New', 'MS Sans Serif', 'MS Serif', 'System', 'Times New Roman'];
+
+export function makeFace(family: string, pt: number, bold = false, italic = false): Face {
+  return `@${family},${pt},${bold ? 'b' : ''}${italic ? 'i' : ''}`;
+}
+
+export function parseFace(f: Face): { family: string; pt: number; px: number; bold: boolean; italic: boolean } {
+  const [family, pt, flags] = f.slice(1).split(',');
+  const n = Math.max(4, Number(pt) || 10);
+  return { family, pt: n, px: Math.round((n * 4) / 3), bold: (flags ?? '').includes('b'), italic: (flags ?? '').includes('i') };
+}
+
+/** Line height of a font in pixels. */
+export function fontH(f: AnyFont): number {
+  return f[0] === '@' ? Math.round(parseFace(f as Face).px * 1.2) : FONT_H[f as FontId];
+}
+
 export interface Rect {
   x: number;
   y: number;
@@ -70,7 +91,7 @@ export interface Gfx {
   fill(x: number, y: number, w: number, h: number, c: number): void;
   /** Draws a palette bitmap; with `tile` it repeats to fill the w x h area. */
   blit(bmp: Bitmap, x: number, y: number, tile?: { w: number; h: number }): void;
-  text(x: number, y: number, s: string, c: number, font?: FontId): void;
+  text(x: number, y: number, s: string, c: number, font?: AnyFont): void;
   icon(x: number, y: number, id: string, scale?: number): void;
   clip(x: number, y: number, w: number, h: number): void;
   unclip(): void;
@@ -83,14 +104,15 @@ export interface Gfx {
   line(x1: number, y1: number, x2: number, y2: number, c: number): void;
 }
 
-let measurer: (s: string, font: FontId) => number = (s, font) => s.length * (font === 'sys' ? 8 : font === 'sans' ? 6 : font === 'title' ? 20 : 8);
+let measurer: (s: string, font: AnyFont) => number = (s, font) =>
+  s.length * (font[0] === '@' ? Math.round(parseFace(font as Face).px * 0.55) : font === 'sys' ? 8 : font === 'sans' ? 6 : font === 'title' ? 20 : 8);
 
 /** The renderer installs the real glyph widths; tests run on the fixed-width fallback. */
-export function setTextMeasurer(fn: (s: string, font: FontId) => number): void {
+export function setTextMeasurer(fn: (s: string, font: AnyFont) => number): void {
   measurer = fn;
 }
 
-export function tw(s: string, font: FontId = 'sys'): number {
+export function tw(s: string, font: AnyFont = 'sys'): number {
   return measurer(s, font);
 }
 
