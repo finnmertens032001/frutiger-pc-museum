@@ -21,6 +21,8 @@ import { Packager } from './win31Packager';
 import { openPifEditor } from './win31PifEdit';
 import { Recorder } from './win31Recorder';
 import { WinSetup } from './win31Setup';
+import { DrWatson, RegEdit } from './win31RegEdit';
+import { SysEdit } from './win31SysEdit';
 import type { KeyLike } from './win31Types';
 import { AppDef, Content, Desktop, Frame, Menu, MouseEv } from './win31Wm';
 import { Write } from './win31Write';
@@ -292,6 +294,9 @@ export const WIN_APPS: Record<string, AppDef> = {
   'RECORDER.EXE': { icon: 'recorder', create: (ui, args) => new Recorder(ui, args).frame },
   'PACKAGER.EXE': { icon: 'packager', create: (ui) => new Packager(ui).frame },
   'SETUP.EXE': { icon: 'setup', create: (ui) => new WinSetup(ui).frame },
+  'SYSEDIT.EXE': { icon: 'sysedit', create: (ui) => new SysEdit(ui).frame },
+  'REGEDIT.EXE': { icon: 'regedit', create: (ui, args) => new RegEdit(ui, args).frame },
+  'DRWATSON.EXE': { icon: 'drwatson', create: (ui) => new DrWatson(ui).frame },
   'PIFEDIT.EXE': {
     icon: 'pif',
     create: (ui, args) => {

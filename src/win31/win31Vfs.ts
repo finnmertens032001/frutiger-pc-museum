@@ -1,3 +1,4 @@
+import { encodeReg, REG_SEED } from './win31RegData';
 import { GORILLAS_BAS, GUESS_BAS, NIBBLES_BAS, SKYLINE_BAS } from './win31BasFiles';
 import { WALLPAPER_NAMES, wallpaper } from './win31Look';
 import { README_TEXT } from './win31Readme';
@@ -452,6 +453,9 @@ function seedWindows(): FatDir {
     wbin('PIFEDIT.EXE', 55168),
     wbin('SETUP.EXE', 422080),
     wbin('SETUP.INF', 59167),
+    wbin('REGEDIT.EXE', 32336),
+    wbin('DRWATSON.EXE', 26864),
+    mkFile('REG.DAT', encodeReg(REG_SEED), { size: 2048 + Object.keys(REG_SEED).length * 96, ...WIN_DATE }),
     wbin('CANYON.MID', 33883),
     mkFile('BACKROOM.TRM', encodeTrm({ ...defaultSettings(), phone: '555-0199', baud: 2400, port: 'COM2' }), { size: 2192 }),
     mkFile('README.WRI', encodeWri(markupDoc(README_TEXT)), { size: wriBytes(markupDoc(README_TEXT)), ...WIN_DATE }),
@@ -491,6 +495,7 @@ function seedWindows(): FatDir {
     ),
   ]);
   win.dirs['SYSTEM'] = addFiles(mkDir('SYSTEM', WIN_DATE.date, WIN_DATE.time), [
+    wbin('SYSEDIT.EXE', 18896),
     wbin('KRNL386.EXE', 75490),
     wbin('GDI.EXE', 220800),
     wbin('USER.EXE', 264016),

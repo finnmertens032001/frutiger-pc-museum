@@ -4,6 +4,7 @@ import { iniGet, iniSet } from './win31Ini';
 import { createSaver, Look, Saver } from './win31Look';
 import { decodeWave } from './win31Media';
 import { decodePif, pifCommand } from './win31Pif';
+import { decodeReg, REG_PATH, regOpenCommand } from './win31RegData';
 import { WinFs } from './win31Fs';
 import { fmtDate, fmtTime } from './win31Shell';
 import type { FatDir, FatVolume, KeyLike, VolumeStatus, Win31Sound } from './win31Types';
@@ -1086,7 +1087,8 @@ export class Desktop {
       return true;
     }
     // a document: start the program its extension is associated with
-    const assoc = this.profile('WIN.INI', 'Extensions', ext.toLowerCase(), '').split(/\s+/)[0];
+    // WIN.INI's [Extensions] first, then the registration database
+    const assoc = (this.profile('WIN.INI', 'Extensions', ext.toLowerCase(), '') || regOpenCommand(decodeReg(this.readFile(REG_PATH)), ext)).split(/\s+/)[0];
     if (assoc && assoc.toUpperCase() !== leaf) return this.exec(`${assoc} ${found}`, opts);
     if (!opts.quiet) msgBox(this, 'Cannot Run Program', 'No association exists for this file.', 'excl', ['OK']);
     return false;
