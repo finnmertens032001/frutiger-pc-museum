@@ -31,7 +31,7 @@ export const WIN31_TEXT_W = 720 + WIN31_BORDER_X * 2;
 export const WIN31_TEXT_H = 400 + WIN31_BORDER_Y * 2;
 /** Windows runs in 640x480 graphics; the canvas adds the overscan border around it. */
 export const WIN31_GFX_BORDER = 16;
-const SAVE_VERSION = 6;
+const SAVE_VERSION = 7;
 
 const BARE_CONFIG: BootConfig = {
   bootDrive: 'C',

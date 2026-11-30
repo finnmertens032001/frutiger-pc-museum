@@ -26,6 +26,8 @@ export interface Para {
   /** A picture paragraph holds the single character PIC_CHAR. */
   pic?: Pic;
   picX?: number;
+  /** A package from Object Packager: the command its icon runs when it is opened. */
+  link?: string;
 }
 
 export interface Doc {
@@ -86,7 +88,7 @@ const SPLIT = '\u00ff\n';
 /** Turns text into the unreadable upper half of the character set and back (file formats that are not plain text). */
 export const scramble = (s: string): string => Array.from(s, (c) => String.fromCharCode(c.charCodeAt(0) ^ 0x80)).join('');
 
-type Packed = { a: Align; s: number; l: number; r: number; f: number; runs: Array<[number, number]>; pic?: string; x?: number };
+type Packed = { a: Align; s: number; l: number; r: number; f: number; runs: Array<[number, number]>; pic?: string; x?: number; k?: string };
 
 /** A .WRI file: a header, the formatting block, then the plain text (which is what TYPE shows). */
 export function encodeWri(d: Doc): string {
@@ -101,6 +103,7 @@ export function encodeWri(d: Doc): string {
     if (p.pic) {
       out.pic = packPic(p.pic);
       out.x = p.picX ?? 0;
+      if (p.link) out.k = p.link;
     }
     return out;
   });
@@ -136,6 +139,7 @@ export function decodeWri(raw: string): Doc | null {
       if (pic) {
         para.pic = pic;
         para.picX = p.x ?? 0;
+        if (p.k) para.link = p.k;
         para.text = PIC_CHAR;
         para.st = [0];
       }

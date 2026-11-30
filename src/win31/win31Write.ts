@@ -384,7 +384,7 @@ export class Write implements Content {
     this.touch();
   }
 
-  public insertPicture(pic: Pic): void {
+  public insertPicture(pic: Pic, link?: string): void {
     this.deleteSel();
     const at = this.doc.paras[this.caret.p];
     if (!at.pic && at.text === '') {
@@ -394,6 +394,7 @@ export class Write implements Content {
       else if (this.caret.c === 1) this.caret = { p: this.caret.p + 1, c: 0 };
       this.doc.paras.splice(this.caret.p, 0, picPara(pic, at));
     }
+    if (link) this.doc.paras[this.caret.p].link = link;
     this.caret = { p: this.caret.p, c: 1 };
     this.touch();
   }
@@ -438,7 +439,7 @@ export class Write implements Content {
     if (!f) return;
     Write.rich = f;
     this.ui.clipboard = f.text;
-    this.ui.clipPicture = f.paras.length === 1 && f.paras[0].pic ? f.paras[0].pic.bitmap() : null;
+    this.ui.clipPicture = f.paras.length === 1 && f.paras[0].pic ? { ...f.paras[0].pic.bitmap(), link: f.paras[0].link } : null;
   }
 
   private paste(): void {
@@ -447,7 +448,7 @@ export class Write implements Content {
     if (b && !this.ui.clipboard) {
       const p = new Pic(b.w, b.h);
       p.px.set(b.px);
-      this.insertPicture(p);
+      this.insertPicture(p, b.link);
     } else if (Write.rich && Write.rich.text === this.ui.clipboard) this.insertFragment(Write.rich);
     else if (this.ui.clipboard) this.insertText(this.ui.clipboard);
   }
@@ -1472,7 +1473,9 @@ export class Write implements Content {
       if (para.pic) {
         this.anchor = { p: pos.p, c: 0 };
         this.caret = { p: pos.p, c: 1 };
-        this.editPicture();
+        // a package starts what it holds; a plain picture opens in Paintbrush
+        if (para.link) this.ui.exec(para.link, {});
+        else this.editPicture();
         return;
       }
       let a = pos.c;

@@ -16,6 +16,11 @@ import { Progman } from './win31Progman';
 import { Solitaire } from './win31Sol';
 import { Terminal } from './win31Terminal';
 import { Tutorial } from './win31Tutor';
+import { MediaPlayer, SoundRecorder } from './win31MediaApps';
+import { Packager } from './win31Packager';
+import { openPifEditor } from './win31PifEdit';
+import { Recorder } from './win31Recorder';
+import { WinSetup } from './win31Setup';
 import type { KeyLike } from './win31Types';
 import { AppDef, Content, Desktop, Frame, Menu, MouseEv } from './win31Wm';
 import { Write } from './win31Write';
@@ -282,6 +287,18 @@ export const WIN_APPS: Record<string, AppDef> = {
   'SOL.EXE': { icon: 'sol', create: (ui) => new Solitaire(ui).frame },
   'WINHELP.EXE': { icon: 'help', create: (ui, args) => new HelpViewer(ui, args).frame },
   'WINTUTOR.EXE': { icon: 'tutor', create: (ui) => new Tutorial(ui).frame },
+  'MPLAYER.EXE': { icon: 'mplayer', create: (ui, args) => new MediaPlayer(ui, args).frame },
+  'SOUNDREC.EXE': { icon: 'soundrec', create: (ui, args) => new SoundRecorder(ui, args).frame },
+  'RECORDER.EXE': { icon: 'recorder', create: (ui, args) => new Recorder(ui, args).frame },
+  'PACKAGER.EXE': { icon: 'packager', create: (ui) => new Packager(ui).frame },
+  'SETUP.EXE': { icon: 'setup', create: (ui) => new WinSetup(ui).frame },
+  'PIFEDIT.EXE': {
+    icon: 'pif',
+    create: (ui, args) => {
+      openPifEditor(ui, args);
+      return null;
+    },
+  },
   'PRINTMAN.EXE': { icon: 'printman', create: (ui) => new PrintManager(ui).frame },
   'CHARMAP.EXE': {
     icon: 'charmap',
