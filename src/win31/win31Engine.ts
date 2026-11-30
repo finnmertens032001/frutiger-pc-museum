@@ -20,7 +20,9 @@ import {
   Win31Settings,
   Win31Sound,
 } from './win31Types';
-import { createSeedC, createSeedFloppies, getDir, isBootable, mergeSeed, textSize, to83 } from './win31Vfs';
+import { createSeedC, createSeedFloppies, freeBytes, getDir, isBootable, mergeSeed, textSize, to83 } from './win31Vfs';
+import { DosShellProgram, MsavProgram, MsdProgram } from './win31DosTools';
+import { QBasicProgram } from './win31QBasic';
 import { Desktop, SCREEN_H, SCREEN_W, WinSys } from './win31Wm';
 
 export const WIN31_STORAGE_KEY = 'win31';
@@ -31,7 +33,7 @@ export const WIN31_TEXT_W = 720 + WIN31_BORDER_X * 2;
 export const WIN31_TEXT_H = 400 + WIN31_BORDER_Y * 2;
 /** Windows runs in 640x480 graphics; the canvas adds the overscan border around it. */
 export const WIN31_GFX_BORDER = 16;
-const SAVE_VERSION = 7;
+const SAVE_VERSION = 8;
 
 const BARE_CONFIG: BootConfig = {
   bootDrive: 'C',
@@ -315,6 +317,19 @@ export class Win31Engine implements ShellHost, WinSys {
     return true;
   }
 
+  /** Randomness for programs on this machine (tests replace it). */
+  public rng: () => number = Math.random;
+
+  /** True when a program file is in the current directory or on the PATH. */
+  private onPath(file: string): boolean {
+    const sh = this.box?.shell ?? this.shell;
+    const dirs = [{ drive: sh.drive, parts: sh.cwd[sh.drive] ?? [] }, ...(sh.env['PATH'] ?? '').split(';').filter((p) => p.trim()).map((p) => sh.parsePath(p.trim()))];
+    return dirs.some((d) => {
+      const v = this.volume(d.drive);
+      return v.status === 'ok' && !!v.vol && !!getDir(v.vol.root, d.parts)?.files[file];
+    });
+  }
+
   private resolveFile(raw: string) {
     const ref = this.shell.parsePath(raw);
     const v = this.volume(ref.drive);
@@ -324,34 +339,82 @@ export class Win31Engine implements ShellHost, WinSys {
   }
 
   public program(name: string, args: string): TextProgram | null {
+    const sh = this.box?.shell ?? this.shell;
+    const editIo = {
+      load: (path: string) => {
+        const r = this.resolveFile(path);
+        if (!r) return undefined;
+        this.sound(r.kind === 'fdd' ? 'fdd_seek' : 'hdd_seek');
+        return r.dir.files[r.name]?.content ?? null;
+      },
+      save: (path: string, content: string) => {
+        const r = this.resolveFile(path);
+        if (!r || r.dir.dirs[r.name]) return false;
+        const now = this.now();
+        r.dir.files[r.name] = { name: r.name, content, size: textSize(content), attr: 'A', date: fmtDate(now), time: fmtTime(now) };
+        this.sound(r.kind === 'fdd' ? 'fdd_seek' : 'hdd_seek');
+        this.changed();
+        return true;
+      },
+      beep: () => this.sound('beep'),
+    };
     if (name === 'EDIT') {
-      return new EditProgram(
+      // the Editor is a part of QBasic and cannot start without it
+      if (!this.onPath('QBASIC.EXE')) {
+        sh.out('Can not find file QBASIC.EXE\n');
+        return null;
+      }
+      return new EditProgram(editIo, args);
+    }
+    if (name === 'QBASIC') {
+      if (/\/EDITOR\b/i.test(args)) return new EditProgram(editIo, args.replace(/\/\w+/g, ''));
+      const qb = new QBasicProgram({ ...editIo, tone: (f, sec, delay) => this.sound('note', `${f.toFixed(1)},${sec.toFixed(3)},1,${delay.toFixed(3)},square`), rnd: () => this.rng(), now: () => this.now(), slow: () => this.slow() }, args);
+      if (/\/RUN\b/i.test(args) && qb.fileName) qb.start();
+      return qb;
+    }
+    if (name === 'MSD') {
+      const mem = sh.memRows();
+      const drives = ['A', 'B', 'C', 'D']
+        .map((letter) => ({ letter, v: this.volume(letter) }))
+        .filter((d) => d.v.status !== 'invalid')
+        .map((d) => ({
+          letter: d.letter,
+          type: d.v.kind === 'fdd' ? (d.letter === 'A' ? 'Floppy Drive, 3.5" 1.44M' : 'Floppy Drive, 5.25" 1.2M') : d.v.kind === 'cd' ? 'CD-ROM Drive' : 'Fixed Disk, CMOS Type 47',
+          total: d.v.vol && d.v.status === 'ok' ? d.v.vol.totalBytes : 0,
+          free: d.v.vol && d.v.status === 'ok' ? freeBytes(d.v.vol) : 0,
+        }));
+      return new MsdProgram({
+        turbo: this.settings.turbo,
+        cmos: this.cmos,
+        cfg: this.cfg,
+        mem,
+        tsr: [...sh.tsr],
+        sound: this.settings.sound,
+        windows: this.bootPhase === 'windows',
+        drives,
+        readFile: (path) => this.resolveFile(path)?.dir.files[this.resolveFile(path)?.name ?? '']?.content ?? null,
+      });
+    }
+    if (name === 'DOSSHELL') {
+      return new DosShellProgram(
         {
-          load: (path) => {
-            const r = this.resolveFile(path);
-            if (!r) return undefined;
-            this.sound(r.kind === 'fdd' ? 'fdd_seek' : 'hdd_seek');
-            return r.dir.files[r.name]?.content ?? null;
+          drives: () => ['A', 'B', 'C', 'D'].filter((l) => this.volume(l).status !== 'invalid'),
+          root: (l) => {
+            const v = this.volume(l);
+            return v.status === 'ok' && v.vol ? v.vol.root : null;
           },
-          save: (path, content) => {
-            const r = this.resolveFile(path);
-            if (!r || r.dir.dirs[r.name]) return false;
-            const now = this.now();
-            r.dir.files[r.name] = {
-              name: r.name,
-              content,
-              size: textSize(content),
-              attr: 'A',
-              date: fmtDate(now),
-              time: fmtTime(now),
-            };
-            this.sound(r.kind === 'fdd' ? 'fdd_seek' : 'hdd_seek');
+          remove: (l, parts, file) => {
+            const v = this.volume(l);
+            const dir = v.status === 'ok' && v.vol && v.kind !== 'cd' ? getDir(v.vol.root, parts) : null;
+            if (!dir?.files[file] || /[RSH]/.test(dir.files[file].attr)) return false;
+            delete dir.files[file];
+            this.sound(v.kind === 'fdd' ? 'fdd_seek' : 'hdd_seek');
             this.changed();
             return true;
           },
-          beep: () => this.sound('beep'),
+          now: () => this.now(),
         },
-        args
+        sh.drive
       );
     }
     if (name === 'FDISK') {
@@ -369,6 +432,7 @@ export class Win31Engine implements ShellHost, WinSys {
       return null;
     }
     const activity = () => this.sound(v.kind === 'fdd' ? 'fdd_seek' : 'hdd_seek');
+    if (name === 'MSAV') return new MsavProgram(drive, v.vol, activity);
     return name === 'DEFRAG' ? new DefragProgram(drive, v.vol, activity) : new ScanDiskProgram(drive, v.vol, activity);
   }
 

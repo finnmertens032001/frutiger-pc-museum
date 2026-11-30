@@ -127,11 +127,11 @@ PRINT "You got it in"; tries; "tries."
 export const SKYLINE_BAS = `' SKYLINE.BAS - draws a city at night
 SCREEN 12
 RANDOMIZE TIMER
+CIRCLE (540, 70), 30, 14
+PAINT (540, 70), 14
 FOR i = 1 TO 120
     PSET (INT(RND * 640), INT(RND * 300)), 15
 NEXT i
-CIRCLE (540, 70), 30, 14
-PAINT (540, 70), 14, 14
 x = 0
 DO WHILE x < 640
     w = 30 + INT(RND * 40)

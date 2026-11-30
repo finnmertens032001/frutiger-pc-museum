@@ -1,3 +1,4 @@
+import { GORILLAS_BAS, GUESS_BAS, NIBBLES_BAS, SKYLINE_BAS } from './win31BasFiles';
 import { WALLPAPER_NAMES, wallpaper } from './win31Look';
 import { README_TEXT } from './win31Readme';
 import { defaultSettings, encodeTrm } from './win31TermSettings';
@@ -539,7 +540,10 @@ export function createSeedC(): FatVolume {
     bin('DELTREE.EXE', 11111),
     bin('DISPLAY.SYS', 15789),
     bin('DOSKEY.COM', 5861),
+    bin('DOSSHELL.EXE', 236378),
+    bin('DOSSHELL.VID', 9462),
     bin('EDIT.COM', 413),
+    bin('EDIT.HLP', 17898),
     bin('EMM386.EXE', 120926),
     bin('FDISK.EXE', 29336),
     bin('FORMAT.COM', 22974),
@@ -551,6 +555,13 @@ export function createSeedC(): FatVolume {
     bin('MORE.COM', 2618),
     bin('MOUSE.COM', 56408),
     bin('MOVE.EXE', 18009),
+    bin('MSAV.EXE', 172198),
+    bin('MSAV.HLP', 23891),
+    bin('MSD.EXE', 165864),
+    bin('QBASIC.EXE', 194309),
+    bin('QBASIC.HLP', 130881),
+    mkFile('GORILLA.BAS', GORILLAS_BAS, { size: 29434 }),
+    mkFile('NIBBLES.BAS', NIBBLES_BAS, { size: 24103 }),
     bin('MSCDEX.EXE', 25377),
     bin('RAMDRIVE.SYS', 5873),
     bin('SCANDISK.EXE', 124262),
@@ -589,6 +600,8 @@ export function createSeedC(): FatVolume {
   ]);
 
   root.dirs['DOCS'] = addFiles(mkDir('DOCS'), [
+    mkFile('GUESS.BAS', GUESS_BAS),
+    mkFile('SKYLINE.BAS', SKYLINE_BAS),
     mkFile(
       'LETTER.TXT',
       [
