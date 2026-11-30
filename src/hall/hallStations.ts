@@ -946,7 +946,11 @@ export function buildAllHallStations(
         },
         getBootPhase: () => engine.statusText(),
         getHintText: () =>
-          'Type MS-DOS commands (DIR, HELP, EDIT, MEM, FORMAT A:, SCANDISK, DEFRAG) · Click the power switch, turbo, reset or a floppy',
+          engine.bootPhase === 'windows' && !engine.box
+            ? 'Double-click an icon to start it · Drag title bars and borders · Double-click the desktop for the Task List · File > Exit Windows returns to DOS'
+            : engine.box
+              ? 'MS-DOS Prompt inside Windows · Type EXIT to return to Windows'
+              : 'Type WIN to start Windows 3.1, or MS-DOS commands (DIR, HELP, EDIT, MEM, FORMAT A:, SCANDISK, DEFRAG) · Click the power switch, turbo, reset or a floppy',
         wantsEscape: () => engine.wantsEscape,
         getPanel: () => {
           const disk = FLOPPY_SPECS.find((f) => f.id === engine.inserted);
@@ -956,12 +960,14 @@ export function buildAllHallStations(
             { id: 'turbo', label: 'Turbo', value: engine.settings.turbo ? '66 MHz' : '33 MHz' },
             { id: 'floppy', label: 'Drive A:', value: disk ? disk.subtitle : 'Empty' },
             { id: 'sound', label: 'Sound', value: engine.settings.sound === 'sb16' ? 'Sound Blaster 16' : 'PC speaker only' },
+            { id: 'autowin', label: 'Start Windows', value: engine.winAutostart ? 'At power-on' : 'By typing WIN' },
             { id: 'factory', label: 'Reset to factory', value: '' },
           ];
         },
         onPanelAction: (id) => {
           if (id === 'floppy') cycleFloppy();
           else if (id === 'sound') engine.setSoundDevice(engine.settings.sound === 'sb16' ? 'speaker' : 'sb16');
+          else if (id === 'autowin') engine.setWinAutostart(!engine.winAutostart);
           else if (id === 'factory') factoryReset();
           else hardware(id);
           onSync();
@@ -1054,14 +1060,21 @@ export function buildAllHallStations(
           if (hits.length > 0 && hits[0].uv) {
             handX = hits[0].uv.x * 2 - 1;
             handZ = 1 - hits[0].uv.y * 2;
+            engine.onMouseMove(hits[0].uv.x * engine.screenWidth, (1 - hits[0].uv.y) * engine.screenHeight);
             return 'screen';
           }
           return rc.intersectObjects(refs.hardwareHitMeshes, true).length > 0 ? 'hardware' : 'none';
         },
-        onPointerDown: (rc) => {
+        onPointerDown: (rc, btn) => {
           hallAudio.unlock();
-          if (rc.intersectObject(refs.crtHitMesh, false).length > 0) {
+          const screenHits = rc.intersectObject(refs.crtHitMesh, false);
+          if (screenHits.length > 0) {
             clickAnim = 1;
+            const uv = screenHits[0].uv;
+            if (uv && engine.onMouseDown(uv.x * engine.screenWidth, (1 - uv.y) * engine.screenHeight, btn === 2 ? 2 : 0)) {
+              playWin31Sound('click');
+              onSync();
+            }
             return true;
           }
           const hw = rc.intersectObjects(refs.hardwareHitMeshes, true);
@@ -1078,7 +1091,13 @@ export function buildAllHallStations(
           }
           return false;
         },
-        onPointerUp: () => {},
+        onPointerUp: (rc) => {
+          const hits = rc.intersectObject(refs.crtHitMesh, false);
+          const uv = hits.length > 0 ? hits[0].uv : undefined;
+          if (uv) engine.onMouseUp(uv.x * engine.screenWidth, (1 - uv.y) * engine.screenHeight);
+          else engine.releaseMouse();
+          onSync();
+        },
         onKeyDown: (e) => {
           const handled = engine.onKeyDown(e);
           if (handled) {

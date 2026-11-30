@@ -69,6 +69,9 @@ export function playWin31Sound(kind: Win31Sound): void {
         burst(d, 'highpass', 2600, 0, 0.018, 0.5);
         burst(d, 'lowpass', 420, 0.004, 0.03, 0.5);
         break;
+      case 'click':
+        burst(d, 'bandpass', 3200, 0, 0.012, 0.35);
+        break;
       case 'switch':
         burst(d, 'bandpass', 1500, 0, 0.03, 0.9);
         break;

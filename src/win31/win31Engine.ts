@@ -529,6 +529,14 @@ export class Win31Engine implements ShellHost, WinSys {
     this.dirty = true;
   }
 
+  /** The button was let go outside the screen: finish whatever was being dragged where the pointer last was. */
+  public releaseMouse(): void {
+    const d = this.mouseLive;
+    if (!d) return;
+    d.onMouseUp(d.mx, d.my);
+    this.dirty = true;
+  }
+
   /** Whether AUTOEXEC.BAT ends by starting Windows. */
   public get winAutostart(): boolean {
     const f = this.c.root.files['AUTOEXEC.BAT'];
