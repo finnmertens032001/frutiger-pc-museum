@@ -501,10 +501,10 @@ export class Progman implements Content {
       {
         label: '&Help',
         items: [
-          { label: '&Contents', grayed: true },
-          { label: '&Search for Help on...', grayed: true },
-          { label: '&How to Use Help', grayed: true },
-          { label: '&Windows Tutorial', grayed: true },
+          { label: '&Contents', id: 'help:PROGMAN.HLP' },
+          { label: '&Search for Help on...', id: 'help:search:PROGMAN.HLP' },
+          { label: '&How to Use Help', id: 'help:how' },
+          { label: '&Windows Tutorial', id: 'help:tutor' },
           { sep: true },
           { label: '&About Program Manager...', id: 'about' },
         ],

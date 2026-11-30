@@ -1184,6 +1184,19 @@ export class Desktop {
     if (i >= 0) this.openBar(f, i);
   }
 
+  /** Help commands are the same in every program, so the desktop carries them out: "help:FILE.HLP", "help:search:FILE.HLP", "help:how", "help:tutor". */
+  private menuPick(f: Frame, id: string): void {
+    if (!id.startsWith('help:')) {
+      f.content.onMenu?.(id);
+      return;
+    }
+    const what = id.slice(5);
+    if (what === 'tutor') this.exec('WINTUTOR.EXE');
+    else if (what === 'how') this.exec('WINHELP.EXE WINHELP.HLP');
+    else if (what.startsWith('search:')) this.exec(`WINHELP.EXE ${what.slice(7)} /S`);
+    else this.exec(`WINHELP.EXE ${what}`);
+  }
+
   public openBar(f: Frame, i: number, dropped = true): void {
     this.menu = {
       plain: false,
@@ -1197,7 +1210,7 @@ export class Desktop {
       y: 0,
       above: false,
       anchor: null,
-      onPick: (id) => f.content.onMenu?.(id),
+      onPick: (id) => this.menuPick(f, id),
     };
     this.dirty = true;
   }

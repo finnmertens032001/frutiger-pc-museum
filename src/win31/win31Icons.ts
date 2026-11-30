@@ -297,6 +297,22 @@ const DEFS: Record<string, (i: Ico) => void> = {
     }
     i.rect(13, 13, 2, 2, C.white);
   },
+  help: (i) => {
+    i.page(6, 3, 20, 26);
+    i.rect(12, 9, 8, 2, C.blue);
+    i.rect(18, 11, 3, 5, C.blue);
+    i.rect(15, 15, 4, 2, C.blue);
+    i.rect(15, 17, 2, 3, C.blue);
+    i.rect(15, 22, 2, 2, C.blue);
+    i.rect(11, 11, 2, 2, C.blue);
+  },
+  tutor: (i) => {
+    i.window(3, 4, 26, 20, C.teal);
+    i.box(12, 16, 12, 14, C.silver);
+    i.rect(17, 17, 1, 5, C.black);
+    i.rect(13, 21, 10, 1, C.black);
+    i.line(18, 12, 18, 16, C.black);
+  },
   app: (i) => i.window(3, 5, 26, 21),
   doc: (i) => {
     i.page(6, 3, 20, 26);

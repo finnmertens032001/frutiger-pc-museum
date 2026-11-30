@@ -80,7 +80,7 @@ export class HelpViewer implements Content {
   ) {
     this.frame = new Frame(this, { title: 'Windows Help', icon: 'help', x: 150, y: 30, w: 440, h: 400, minW: 260, minH: 180 });
     const name = args.trim().split(/\s+/)[0] || 'WINHELP.HLP';
-    this.open(name);
+    if (this.open(name) && /\/S\b/i.test(args)) this.searchDialog();
   }
 
   /** Opens a Help file by name. It must be on the disk, like any other file. */

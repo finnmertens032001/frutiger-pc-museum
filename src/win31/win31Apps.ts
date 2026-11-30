@@ -6,6 +6,7 @@ import { ControlPanel } from './win31Control';
 import { aboutBox, Dialog, msgBox } from './win31Dialog';
 import { C, drawVScroll, FONT_H, Gfx, Rect, SCROLL_W, tw, vScrollHit } from './win31Gfx';
 import { FileMan } from './win31Fileman';
+import { HelpViewer } from './win31Help';
 import { ALL_ICONS } from './win31Icons';
 import { Minesweeper } from './win31Mine';
 import { Notepad } from './win31Notepad';
@@ -14,6 +15,7 @@ import { PrintManager } from './win31Print';
 import { Progman } from './win31Progman';
 import { Solitaire } from './win31Sol';
 import { Terminal } from './win31Terminal';
+import { Tutorial } from './win31Tutor';
 import type { KeyLike } from './win31Types';
 import { AppDef, Content, Desktop, Frame, Menu, MouseEv } from './win31Wm';
 import { Write } from './win31Write';
@@ -177,7 +179,7 @@ class ClipboardViewer implements Content {
       { label: '&File', items: [{ label: 'E&xit', id: 'exit' }] },
       { label: '&Edit', items: [{ label: '&Delete', id: 'delete', key: 'Del', grayed: !has }] },
       { label: '&Display', items: [{ label: '&Auto', id: 'auto', checked: true }, { sep: true }, { label: '&Text', grayed: !has }, { label: '&OEM Text', grayed: !has }] },
-      { label: '&Help', items: [{ label: '&Contents', grayed: true }, { sep: true }, { label: '&About Clipboard Viewer...', id: 'about' }] },
+      { label: '&Help', items: [{ label: '&Contents', id: 'help:CLIPBRD.HLP' }, { sep: true }, { label: '&About Clipboard Viewer...', id: 'about' }] },
     ];
   }
 
@@ -278,6 +280,8 @@ export const WIN_APPS: Record<string, AppDef> = {
   'CALENDAR.EXE': { icon: 'calendar', create: (ui, args) => new Calendar(ui, args).frame },
   'TERMINAL.EXE': { icon: 'terminal', create: (ui, args) => new Terminal(ui, args).frame },
   'SOL.EXE': { icon: 'sol', create: (ui) => new Solitaire(ui).frame },
+  'WINHELP.EXE': { icon: 'help', create: (ui, args) => new HelpViewer(ui, args).frame },
+  'WINTUTOR.EXE': { icon: 'tutor', create: (ui) => new Tutorial(ui).frame },
   'PRINTMAN.EXE': { icon: 'printman', create: (ui) => new PrintManager(ui).frame },
   'CHARMAP.EXE': {
     icon: 'charmap',
