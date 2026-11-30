@@ -327,14 +327,25 @@ export class FrameHost {
 
   // ---------------------------------------------------------------- drawing
 
-  public draw(g: Gfx, hostActive: boolean): void {
+  public draw(g: Gfx, hostActive: boolean, stale?: { f: Frame; r: Rect } | null): void {
     const mc = this.maxChild;
     if (mc) {
       this.drawFrame(g, mc, hostActive);
       return;
     }
     for (const f of this.frames) if (f.state === 'min') this.drawIcon(g, f, hostActive && f === this.active);
-    for (const f of this.frames) if (f.state !== 'min') this.drawFrame(g, f, hostActive && f === this.active);
+    for (const f of this.frames) {
+      if (f.state === 'min') continue;
+      this.drawFrame(g, f, hostActive && f === this.active);
+      if (!stale || f === stale.f) continue;
+      // the part a moved window uncovered is erased first and painted a moment later
+      const c = f.client();
+      const x0 = Math.max(c.x, stale.r.x);
+      const y0 = Math.max(c.y, stale.r.y);
+      const x1 = Math.min(c.x + c.w, stale.r.x + stale.r.w);
+      const y1 = Math.min(c.y + c.h, stale.r.y + stale.r.h);
+      if (x1 > x0 && y1 > y0) g.fill(x0, y0, x1 - x0, y1 - y0, C.white);
+    }
   }
 
   public drawOne(g: Gfx, f: Frame): void {
@@ -565,6 +576,7 @@ export class FrameHost {
         if (!moved) return;
         f.x = ox - b.x;
         f.y = oy - b.y;
+        if (!this.mdi) this.ui.uncovered(f, r0);
       },
       draw: (g) => {
         if (moved) this.clipped(g, () => g.outline(ox, oy, r0.w, r0.h));
@@ -810,6 +822,14 @@ export class Desktop {
 
   /** A program that has stopped responding: nothing else gets a turn until it is closed with Ctrl+Alt+Del. */
   public hung: Frame | null = null;
+  /** Where a window was before it was moved: the windows underneath repaint there a moment late. */
+  public stale: { f: Frame; r: Rect; t: number } | null = null;
+
+  public uncovered(f: Frame, r: Rect): void {
+    this.stale = { f, r, t: 0.1 * this.sys.slow() };
+    this.dirty = true;
+  }
+
 
   /** Ends a program at once, without letting it ask about unsaved work. */
   public kill(f: Frame): void {
@@ -838,6 +858,10 @@ export class Desktop {
 
   public tick(dt: number): void {
     this.time += dt;
+    if (this.stale && (this.stale.t -= dt) <= 0) {
+      this.stale = null;
+      this.dirty = true;
+    }
     if (this.busy > 0) {
       this.busy -= dt;
       if (this.busy <= 0) {
@@ -1111,7 +1135,7 @@ export class Desktop {
       return;
     }
     this.look.drawBackground(g, this.scheme);
-    this.host.draw(g, true);
+    this.host.draw(g, true, this.stale);
     if (this.menu) this.drawMenu(g);
     this.capture?.draw?.(g);
     if (this.kb) g.outline(this.kb.r.x, this.kb.r.y, this.kb.r.w, this.kb.r.h);

@@ -477,6 +477,10 @@ export class Shell {
         this.out('Invalid drive specification\n');
         return null;
       }
+      if (r.kind === 'cd') {
+        this.host.sound('cd_spin');
+        yield { kind: 'delay', sec: 1.8 };
+      }
       const what =
         r.kind === 'cd'
           ? `CDR101: Not ready reading drive ${drive}`
@@ -488,7 +492,7 @@ export class Shell {
       this.out(k.toUpperCase().slice(0, 1) + '\n');
       const u = k.toUpperCase();
       if (u === 'R') {
-        yield { kind: 'delay', sec: 0.6, disk: 'fdd' };
+        if (r.kind !== 'cd') yield { kind: 'delay', sec: 0.6, disk: 'fdd' };
         continue;
       }
       if (u === 'A' || u === 'F' || u === '') return null;
@@ -1628,6 +1632,7 @@ export class Shell {
       if (!fast) {
         for (let p = 0; p <= 100; p += 4) {
           this.out(`\r${String(p).padStart(3)} percent completed.`);
+          if (kind === 'fdd') this.host.sound('fdd_grind');
           yield { kind: 'delay', sec: 0.26, disk: kind };
         }
       }

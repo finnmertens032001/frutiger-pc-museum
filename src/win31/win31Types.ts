@@ -97,6 +97,10 @@ export type Win31Sound =
   | 'floppy_insert'
   | 'floppy_eject'
   | 'degauss'
+  /** The CD-ROM drive spinning up to look for a disc. */
+  | 'cd_spin'
+  /** The floppy drive stepping across a track while it formats. */
+  | 'fdd_grind'
   /** Modem sounds; dialling takes the number as its argument. */
   | 'modem_dial'
   | 'modem_pulse'

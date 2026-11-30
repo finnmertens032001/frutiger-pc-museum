@@ -162,6 +162,17 @@ export function playWin31Sound(kind: Win31Sound, arg = ''): void {
         if (f > 0) tone(d, parts[4] === 'square' ? 'square' : 'triangle', f, Math.max(0, delay || 0), Math.max(0.04, sec || 0.2), Math.max(0.005, Math.min(0.12, 0.05 * (gain || 1))));
         break;
       }
+      case 'cd_spin':
+        // the spindle winds up, hunts for a disc, and gives up
+        tone(d, 'triangle', 70, 0, 1.1, 0.025, 330);
+        burst(d, 'bandpass', 2600, 0.1, 1.5, 0.1);
+        for (let i = 0; i < 3; i++) burst(d, 'bandpass', 1300, 1.0 + i * 0.22, 0.03, 0.5);
+        tone(d, 'triangle', 330, 1.6, 0.9, 0.02, 60);
+        break;
+      case 'fdd_grind':
+        for (let i = 0; i < 4; i++) tone(d, 'sawtooth', 58 + (i % 2) * 6, i * 0.06, 0.055, 0.03);
+        burst(d, 'bandpass', 420, 0, 0.26, 0.35);
+        break;
       case 'degauss':
         tone(d, 'sawtooth', 60, 0, 1.1, 0.06, 52);
         burst(d, 'lowpass', 180, 0, 0.9, 0.6);

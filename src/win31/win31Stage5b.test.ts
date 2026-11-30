@@ -263,3 +263,42 @@ describe('turbo', () => {
     expect(tSlow).toBeGreaterThan(tFast * 1.5);
   });
 });
+
+describe('stage 6: drive sounds and late repaints', () => {
+  test('reading the empty CD-ROM drive spins it up before the error', () => {
+    const e = new Win31Engine(false, null, CLOCK);
+    const heard: string[] = [];
+    e.onSound = (k) => heard.push(k);
+    e.powerToggle();
+    run(e, 14);
+    typeKeys(e, 'DIR D:\n');
+    run(e, 3);
+    expect(heard).toContain('cd_spin');
+    expect(e.screen.getText()).toContain('CDR101: Not ready reading drive D');
+  });
+
+  test('a moved window leaves a patch that repaints a moment later, longer with turbo off', () => {
+    const { e, ui } = windows();
+    start(e, ui, 'NOTEPAD.EXE');
+    const f = ui.host.active!;
+    const r = f.rect();
+    const B = (e.screenWidth - 640) / 2;
+    const drag = () => {
+      const q = f.rect();
+      e.onMouseDown(q.x + 80 + B, q.y + 12 + B, 0);
+      e.onMouseMove(q.x + 140 + B, q.y + 40 + B);
+      e.onMouseUp(q.x + 140 + B, q.y + 40 + B);
+    };
+    drag();
+    expect(f.rect().x).toBe(r.x + 60);
+    expect(ui.stale?.r).toEqual(r);
+    run(e, 0.15);
+    expect(ui.stale).toBeNull();
+    e.toggleTurbo();
+    drag();
+    run(e, 0.15);
+    expect(ui.stale).not.toBeNull();
+    run(e, 0.5);
+    expect(ui.stale).toBeNull();
+  });
+});
