@@ -218,10 +218,10 @@ describe('window manager', () => {
 
   test('a program that is not built yet reports that its file cannot be found', () => {
     const { e, ui, pm } = bootToWindows();
-    click(e, ...itemPos(pm, 'Main', 'File Manager'), true);
+    click(e, ...itemPos(pm, 'Main', 'Print Manager'), true);
     const d = dialog(ui);
     expect(d.frame.title).toBe('Application Execution Error');
-    expect(d.spec.ctls[0].text?.replace(/\n/g, ' ')).toContain('Cannot find file WINFILE.EXE (or one of its components)');
+    expect(d.spec.ctls[0].text?.replace(/\n/g, ' ')).toContain('Cannot find file PRINTMAN.EXE (or one of its components)');
     e.onKeyDown(key('Enter'));
     expect(titles(ui)).toEqual(['Program Manager']);
   });
@@ -332,7 +332,7 @@ describe('window manager', () => {
     const r = pm.frame.rect();
     click(e, r.x + 40, r.y + r.h - 20);
     expect(ui.host.active).toBe(dlg);
-    expect(sounds).toContain('beep');
+    expect(sounds).toContain('ding'); // the Default Beep event plays ding.wav through the sound card
   });
 
   test('About Program Manager shows free memory and resources, which drop as programs open', () => {
