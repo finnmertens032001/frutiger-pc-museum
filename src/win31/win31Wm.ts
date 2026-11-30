@@ -1,5 +1,5 @@
 import { Dialog, msgBox } from './win31Dialog';
-import { ampKey, bevel, C, CursorId, DEFAULT_SCHEME, drawLabel, Gfx, inRect, Rect, Scheme, stripAmp, theme, tw, wrapText } from './win31Gfx';
+import { ampKey, bevel, Bitmap, C, CursorId, DEFAULT_SCHEME, drawLabel, Gfx, inRect, Rect, Scheme, stripAmp, theme, tw, wrapText } from './win31Gfx';
 import { iniGet, iniSet } from './win31Ini';
 import { createSaver, Look, Saver } from './win31Look';
 import { WinFs } from './win31Fs';

@@ -112,6 +112,35 @@ export function setTextMeasurer(fn: (s: string, font: AnyFont) => number): void 
   measurer = fn;
 }
 
+/** Text as a one-bit picture, for programs that paint letters into a bitmap. */
+export interface Raster {
+  w: number;
+  h: number;
+  bits: Uint8Array;
+}
+
+let rasterizer: (s: string, font: AnyFont) => Raster = (s, font) => {
+  const h = fontH(font);
+  const w = Math.max(1, measurer(s, font));
+  const bits = new Uint8Array(w * h);
+  let x = 0;
+  for (const ch of s) {
+    const cw = measurer(ch, font);
+    if (ch.trim()) for (let yy = 3; yy < h - 3; yy++) bits.fill(1, yy * w + x, yy * w + x + Math.max(1, cw - 1));
+    x += cw;
+  }
+  return { w, h, bits };
+};
+
+/** The renderer installs real letter shapes; tests get solid blocks. */
+export function setTextRasterizer(fn: (s: string, font: AnyFont) => Raster): void {
+  rasterizer = fn;
+}
+
+export function rasterText(s: string, font: AnyFont): Raster {
+  return rasterizer(s, font);
+}
+
 export function tw(s: string, font: AnyFont = 'sys'): number {
   return measurer(s, font);
 }
@@ -257,7 +286,7 @@ export function drawButton(
   if (o.focus) g.dotted(tx - 3, ty, tw(plain, 'sys') + 6, FONT_H.sys, C.black);
 }
 
-export type CursorId = 'arrow' | 'wait' | 'ibeam' | 'size_ns' | 'size_we' | 'size_nwse' | 'size_nesw';
+export type CursorId = 'arrow' | 'wait' | 'ibeam' | 'cross' | 'size_ns' | 'size_we' | 'size_nwse' | 'size_nesw';
 
 // '#' black, '.' white, ' ' transparent; hot spot follows the name
 const ARROW = [
@@ -272,6 +301,8 @@ const WAIT = [
 ];
 const IBEAM = ['### ###', '   #   ', '   #   ', '   #   ', '   #   ', '   #   ', '   #   ', '   #   ', '   #   ', '   #   ', '   #   ', '   #   ', '   #   ', '   #   ', '### ###'];
 const SIZE_NS = ['    #    ', '   #.#   ', '  #...#  ', ' #.....# ', '####.####', '   #.#   ', '   #.#   ', '   #.#   ', '   #.#   ', '   #.#   ', '####.####', ' #.....# ', '  #...#  ', '   #.#   ', '    #    '];
+
+const CROSS = Array.from({ length: 15 }, (_, y) => (y === 7 ? '###### ######' + '##' : '       #       ')).map((r, y) => (y === 7 ? '####### #######' : r));
 
 function transpose(rows: string[]): string[] {
   const w = Math.max(...rows.map((r) => r.length));
@@ -305,6 +336,7 @@ export const CURSORS: Record<CursorId, { rows: string[]; hx: number; hy: number 
   arrow: { rows: ARROW, hx: 0, hy: 0 },
   wait: { rows: WAIT, hx: 6, hy: 10 },
   ibeam: { rows: IBEAM, hx: 3, hy: 7 },
+  cross: { rows: CROSS, hx: 7, hy: 7 },
   size_ns: { rows: SIZE_NS, hx: 4, hy: 7 },
   size_we: { rows: transpose(SIZE_NS), hx: 7, hy: 4 },
   size_nwse: { rows: diagonal(false), hx: 7, hy: 7 },
