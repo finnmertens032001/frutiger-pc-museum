@@ -138,7 +138,7 @@ describe('program information files', () => {
     expect(ui.exec('VER.PIF', { quiet: true })).toBe(true);
     run(e, 3);
     const box = (e as unknown as { box: { screen: { getText(): string } } | null }).box;
-    expect(box?.screen.getText()).toContain('File  Edit  Search');
+    expect(box?.screen.getText()).toContain('File  Search  Help');
   });
 
   test('a damaged PIF is refused', () => {
@@ -161,13 +161,13 @@ describe('Recorder', () => {
     press(dlg(ui, 'Recorder'), 'ok');
     expect(rec.macros).toHaveLength(1);
     expect(rec.macros[0].events).toHaveLength(9);
-    expect(pad.edit.value).toBe('Yours, F.');
+    expect(pad.edit.text).toBe('Yours, F.');
 
     ui.host.activate(pad.frame);
     typeKeys(e, '\n');
     e.onKeyDown(key('F2', { ctrlKey: true }));
     run(e, 1);
-    expect(pad.edit.value).toBe('Yours, F.\nYours, F.');
+    expect(pad.edit.text).toBe('Yours, F.\nYours, F.');
     expect(rec.playing).toBeNull();
   });
 
