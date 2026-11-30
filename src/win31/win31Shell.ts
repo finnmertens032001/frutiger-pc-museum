@@ -1269,8 +1269,9 @@ export class Shell {
     const convUsed = (cfg.dosHigh && cfg.himem ? 18 : 64) + 4 + (high ? 0 : tsrK) + (cfg.himem ? 1 : 0) + (cfg.emm386 ? 4 : 0);
     const upperTotal = high ? 155 : 0;
     const upperUsed = high ? tsrK + 26 : 0;
-    const xmsTotal = cfg.himem ? 7168 : 0;
-    const xmsUsed = cfg.himem ? (cfg.dosHigh ? 64 : 0) + (this.tsr.has('SMARTDRV') ? 2048 : 0) + (cfg.emm386 ? upperTotal + 229 : 0) : 0;
+    // 8,192K in all: 640K conventional + 384K reserved + extended, with upper memory carved out of extended
+    const xmsTotal = cfg.himem ? 7168 - upperTotal : 0;
+    const xmsUsed = cfg.himem ? (cfg.dosHigh ? 64 : 0) + (this.tsr.has('SMARTDRV') ? 2048 : 0) + (cfg.emm386 ? 229 : 0) : 0;
     return { convUsed, upperTotal, upperUsed, xmsTotal, xmsUsed, cfg };
   }
 

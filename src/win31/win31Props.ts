@@ -519,11 +519,12 @@ export function buildWin31StationProps(
     createBeveledBoxGeo(0.22, 0.005, 0.22, 0.012, 0.002),
     new THREE.MeshStandardMaterial({ map: createMousepadTexture(maxAniso), color: 0x9fb6cf, roughness: 0.88 })
   );
-  pad.position.set(0.52, 0.0025, 0.3);
+  pad.position.set(0.52, 0.0095, 0.3);
   pad.receiveShadow = shadows;
   parent.add(pad);
 
-  const mouseHome = new THREE.Vector3(0.52, 0.005, 0.3);
+  // The glass table top sits about 6 mm above the station origin, so thin props are lifted clear of it.
+  const mouseHome = new THREE.Vector3(0.52, 0.012, 0.3);
   const mouseGroup = new THREE.Group();
   mouseGroup.position.copy(mouseHome);
   const skirt = new THREE.Mesh(createBeveledBoxGeo(0.062, 0.016, 0.104, 0.026, 0.005), beigeMat);
@@ -586,7 +587,7 @@ export function buildWin31StationProps(
   const floppyMeshes: Win31FloppyProp[] = FLOPPY_SPECS.map((spec, idx) => {
     const [px, pz, rot] = places[idx % places.length] ?? [0.5, 0, 0];
     const group = new THREE.Group();
-    const restPos = new THREE.Vector3(px, 0.001 + idx * 0.0002, pz);
+    const restPos = new THREE.Vector3(px, 0.0075 + idx * 0.0002, pz);
     const restQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rot, 0));
     group.position.copy(restPos);
     group.quaternion.copy(restQuat);
@@ -614,7 +615,7 @@ export function buildWin31StationProps(
   const skinMat = new THREE.MeshStandardMaterial({ color: 0xd9a886, roughness: 0.72 });
   const sleeveMat = new THREE.MeshStandardMaterial({ color: 0x3b4d5e, roughness: 0.9 });
   const rightArmGroup = new THREE.Group();
-  rightArmGroup.position.set(mouseHome.x, 0.036, mouseHome.z);
+  rightArmGroup.position.set(mouseHome.x, 0.043, mouseHome.z);
   const rPalm = box(0.074, 0.026, 0.088, skinMat, 0.004, 0.016, 0.03);
   const rightIndexFinger = new THREE.Group();
   rightIndexFinger.position.set(-0.014, 0.02, -0.012);

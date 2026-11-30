@@ -1032,7 +1032,7 @@ export function buildAllHallStations(
           curX += (handX - curX) * (1 - Math.exp(-16 * dt));
           curZ += (handZ - curZ) * (1 - Math.exp(-16 * dt));
           refs.mouseGroup.position.set(refs.mouseHome.x + curX * 0.06, refs.mouseHome.y, refs.mouseHome.z + curZ * 0.05);
-          refs.rightArmGroup.position.set(refs.mouseHome.x + curX * 0.06, 0.036, refs.mouseHome.z + curZ * 0.05);
+          refs.rightArmGroup.position.set(refs.mouseHome.x + curX * 0.06, 0.043, refs.mouseHome.z + curZ * 0.05);
           clickAnim = Math.max(0, clickAnim - dt * 7);
           refs.rightIndexFinger.rotation.x = -clickAnim * 0.22;
           for (let i = 0; i < 4; i++) {

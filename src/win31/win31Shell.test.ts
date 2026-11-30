@@ -148,6 +148,12 @@ describe('MS-DOS 6.22 shell', () => {
     expect(t.screen.getText()).toContain('Bad command or file name');
   });
 
+  test('MEM adds up to the 8 MB (8,192K) fitted in this PC', () => {
+    t.shell.runSync('mem');
+    expect(t.screen.getText()).toMatch(/Total memory\s+8,192K/);
+    expect(t.screen.getText()).toContain('MS-DOS is resident in the high memory area.');
+  });
+
   test('batch files run with parameters, IF and GOTO', () => {
     t.shell.runSync('cd docs');
     t.shell.runSync('hello Anna');
