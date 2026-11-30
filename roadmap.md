@@ -18,3 +18,12 @@
 - [ ] MS-DOS Prompt in a window, switched with Alt+Enter (it runs full screen only)
 - [ ] F8 step-by-step startup at "Starting MS-DOS..."
 - [ ] Sound has not been listened to on a real speaker; levels may need tuning
+
+## iMac G3 (1998, Bondi Blue, Mac OS 9.2.2) — brief in docs/imac-g3-brief.md, lives in the hall in place of the old iMac
+- [ ] Phase 1: 3D model from the photos, keyboard, puck mouse, desk items, hardware panel, CRT, boot sequence with chime, startup keys, Open Firmware
+- [ ] Phase 2: Platinum window manager, menu bar, desktop, icons, Control Strip, Launcher, Application menu
+- [ ] Phase 3: Finder, HFS+ disk, Get Info, Trash, labels, alerts, Open/Save dialogs
+- [ ] Phase 4: Control Panels, Extensions Manager, Appearance, Memory, Monitors
+- [ ] Phase 5: Apple menu apps and utilities
+- [ ] Phase 6: AppleWorks, QuickTime, CD Player, SimpleSound, Internet Explorer, Outlook Express, Nanosaur-style game, Chess
+- [ ] Phase 7: sound engine, crashes, quirks, Lite mode, quality presets, polish
