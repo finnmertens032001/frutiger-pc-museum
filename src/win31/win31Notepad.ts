@@ -268,7 +268,7 @@ export class Notepad implements Content {
   }
 
   /** Tab belongs to the text while Notepad is in front. */
-  public wantsEscape(): boolean {
-    return false;
+  public wantsTab(): boolean {
+    return true;
   }
 }

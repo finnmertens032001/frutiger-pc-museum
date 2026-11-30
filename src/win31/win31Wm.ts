@@ -56,6 +56,8 @@ export interface Content {
   /** A maximized document window whose buttons merge into this window's menu bar. */
   mdiMax?(): Frame | null;
   wantsEscape?(): boolean;
+  /** True when Tab should be typed into this window rather than leaning out of the PC. */
+  wantsTab?(): boolean;
   /** Share of the 64K USER/GDI heaps this window uses, in percent. */
   resources?(): number;
 }
