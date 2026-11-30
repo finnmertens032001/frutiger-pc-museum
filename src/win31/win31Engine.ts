@@ -881,6 +881,10 @@ export class Win31Engine implements ShellHost, WinSys {
     return true;
   }
 
+  public onKeyUp(e: KeyLike): void {
+    if (this.bootPhase === 'windows' && !this.box) this.desktop?.onKeyUp(e);
+  }
+
   /** A short label for the heads-up display. */
   public statusText(): string {
     switch (this.bootPhase) {

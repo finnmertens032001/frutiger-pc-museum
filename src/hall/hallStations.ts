@@ -1116,7 +1116,7 @@ export function buildAllHallStations(
           }
           return handled;
         },
-        onKeyUp: () => {},
+        onKeyUp: (e) => engine.onKeyUp(e),
         resetMachine: factoryReset,
         dispose: () => tex.dispose(),
       });

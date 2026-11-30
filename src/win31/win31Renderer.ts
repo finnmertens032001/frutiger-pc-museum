@@ -463,16 +463,20 @@ function renderGraphics(ctx: CanvasRenderingContext2D, engine: Win31Engine): voi
   } else {
     d.draw(new CanvasGfx(ctx));
     const cur = CURSORS[d.cursor];
-    const ox = d.mx - cur.hx;
-    const oy = d.my - cur.hy;
-    cur.rows.forEach((row, j) => {
-      for (let i = 0; i < row.length; i++) {
-        const ch = row[i];
-        if (ch === ' ' || ch === undefined) continue;
-        ctx.fillStyle = ch === '#' ? '#000000' : '#ffffff';
-        ctx.fillRect(ox + i, oy + j, 1, 1);
+    if (!d.saver) {
+      for (const [px, py] of [...d.trail, [d.mx, d.my]]) {
+        const ox = px - cur.hx;
+        const oy = py - cur.hy;
+        cur.rows.forEach((row, j) => {
+          for (let i = 0; i < row.length; i++) {
+            const ch = row[i];
+            if (ch === ' ' || ch === undefined) continue;
+            ctx.fillStyle = ch === '#' ? '#000000' : '#ffffff';
+            ctx.fillRect(ox + i, oy + j, 1, 1);
+          }
+        });
       }
-    });
+    }
   }
   ctx.restore();
 }

@@ -1,6 +1,7 @@
 import { msgBox } from './win31Dialog';
-import { ampKey, C, CursorId, DEFAULT_SCHEME, drawLabel, Gfx, inRect, Rect, Scheme, stripAmp, tw, wrapText, bevel } from './win31Gfx';
+import { ampKey, bevel, C, CursorId, DEFAULT_SCHEME, drawLabel, Gfx, inRect, Rect, Scheme, stripAmp, theme, tw, wrapText } from './win31Gfx';
 import { iniGet, iniSet } from './win31Ini';
+import { createSaver, Look, Saver } from './win31Look';
 import { fmtDate, fmtTime } from './win31Shell';
 import type { FatDir, FatVolume, KeyLike, VolumeStatus, Win31Sound } from './win31Types';
 import { getDir, textSize, to83 } from './win31Vfs';
@@ -35,6 +36,8 @@ export interface MouseEv {
   btn: number;
   /** The window's client area, in screen coordinates. */
   r: Rect;
+  shift: boolean;
+  ctrl: boolean;
 }
 
 /** What lives inside a window frame: an application, a dialog or a Program Manager group. */
@@ -126,19 +129,19 @@ export interface Capture {
 }
 
 function drawSysBox(g: Gfx, x: number, y: number, short: boolean): void {
-  g.fill(x, y, 18, TITLE_H, C.silver);
+  g.fill(x, y, 18, TITLE_H, theme.face);
   const w = short ? 7 : 13;
   const bx = x + Math.floor((18 - w) / 2);
-  g.fill(bx + 1, y + 8, w, 3, C.gray);
+  g.fill(bx + 1, y + 8, w, 3, theme.shadow);
   g.fill(bx, y + 7, w, 3, C.black);
-  g.fill(bx + 1, y + 8, w - 2, 1, C.white);
+  g.fill(bx + 1, y + 8, w - 2, 1, theme.light);
 }
 
 function drawTitleBtn(g: Gfx, x: number, y: number, kind: 'min' | 'max' | 'restore'): void {
-  g.fill(x, y, 18, TITLE_H, C.silver);
+  g.fill(x, y, 18, TITLE_H, theme.face);
   bevel(g, x, y, 18, TITLE_H, true);
-  g.fill(x + 1, y + TITLE_H - 2, 16, 1, C.gray);
-  g.fill(x + 16, y + 1, 1, TITLE_H - 2, C.gray);
+  g.fill(x + 1, y + TITLE_H - 2, 16, 1, theme.shadow);
+  g.fill(x + 16, y + 1, 1, TITLE_H - 2, theme.shadow);
   const tri = (ty: number, up: boolean) => {
     for (let i = 0; i < 4; i++) {
       const w = up ? 1 + i * 2 : 7 - i * 2;
@@ -474,7 +477,8 @@ export class FrameHost {
       } else if (z === 'menu') {
         this.ui.menuBarDown(f, x, y);
       } else if (z === 'client') {
-        const send = (k: MouseEv['kind'], mx: number, my: number) => f.content.onMouse?.({ kind: k, x: mx, y: my, btn, r: f.client() });
+        const send = (k: MouseEv['kind'], mx: number, my: number) =>
+          f.content.onMouse?.({ kind: k, x: mx, y: my, btn, r: f.client(), shift: this.ui.mods.shift, ctrl: this.ui.mods.ctrl });
         this.ui.capture = { move: (mx, my) => send('move', mx, my), up: (mx, my) => send('up', mx, my) };
         send(kind, x, y);
       }
@@ -646,6 +650,9 @@ export class FrameHost {
 }
 
 interface MenuState {
+  /** Show the labels as they are (a list of choices, not commands with access keys). */
+  plain: boolean;
+  minW: number;
   frame: Frame | null;
   menus: Menu[];
   cur: number;
@@ -679,7 +686,15 @@ export interface AppDef {
 /** The Windows 3.1 session: the desktop, its windows, menus, mouse capture and program loading. */
 export class Desktop {
   public host: FrameHost;
-  public scheme: Scheme = { ...DEFAULT_SCHEME };
+  /** The colours in force (shared with every widget through `theme`). */
+  public scheme: Scheme = theme;
+  /** Desktop pattern, wallpaper, screen saver and mouse settings from WIN.INI and CONTROL.INI. */
+  public look = new Look();
+  public saver: Saver | null = null;
+  /** Shift and Ctrl as of the last key event, for extended selection with the mouse. */
+  public mods = { shift: false, ctrl: false };
+  /** Seconds since the last key or mouse input. */
+  public idle = 0;
   public mx = SCREEN_W / 2;
   public my = SCREEN_H / 2;
   public cursor: CursorId = 'arrow';
@@ -703,6 +718,8 @@ export class Desktop {
     public apps: Record<string, AppDef>
   ) {
     this.host = new FrameHost(this);
+    Object.assign(theme, DEFAULT_SCHEME);
+    this.look.load(this);
   }
 
   public invalidate(): void {
@@ -763,6 +780,28 @@ export class Desktop {
       return;
     }
     for (const f of [...this.host.frames]) f.content.tick?.(dt);
+    this.idle += dt;
+    if (this.saver) {
+      this.saver.tick(dt);
+      this.dirty = true;
+    } else if (this.look.saverActive && this.idle >= this.look.saverWait && !this.capture && !this.menu) {
+      this.startSaver();
+    }
+  }
+
+  public startSaver(name = this.look.saver): void {
+    this.saver = createSaver(name, this);
+    this.dirty = true;
+  }
+
+  /** Any key or mouse movement ends the screen saver; returns true when the input was used up doing so. */
+  private wake(): boolean {
+    this.idle = 0;
+    if (!this.saver) return false;
+    if (this.saver.age < 0.3) return true;
+    this.saver = null;
+    this.dirty = true;
+    return true;
   }
 
   public frameRemoved(f: Frame): void {
@@ -776,7 +815,7 @@ export class Desktop {
 
   public get wantsEscape(): boolean {
     const a = this.host.active;
-    return !!(this.menu || this.kb || (a && a.state !== 'min' && (a.dialog || a.content.wantsEscape?.())));
+    return !!(this.saver || this.menu || this.kb || (a && a.state !== 'min' && (a.dialog || a.content.wantsEscape?.())));
   }
 
   /** Running applications, front first (dialogs are not tasks). */
@@ -921,7 +960,11 @@ export class Desktop {
   // ---------------------------------------------------------------- drawing
 
   public draw(g: Gfx): void {
-    g.fill(0, 0, SCREEN_W, SCREEN_H, this.scheme.desktop);
+    if (this.saver) {
+      this.saver.draw(g);
+      return;
+    }
+    this.look.drawBackground(g, this.scheme);
     this.host.draw(g, true);
     if (this.menu) this.drawMenu(g);
     this.capture?.draw?.(g);
@@ -974,7 +1017,7 @@ export class Desktop {
       lw = Math.max(lw, tw(stripAmp(it.label ?? '')));
       if (it.key) kw = Math.max(kw, tw(it.key));
     }
-    const w = 18 + lw + (kw ? 16 + kw : 0) + 10;
+    const w = Math.max(m.minW, 18 + lw + (kw ? 16 + kw : 0) + 10);
     const ys: number[] = [];
     let h = 1;
     for (const it of items) {
@@ -1016,7 +1059,8 @@ export class Desktop {
           g.line(r.x + 7, y + 10 + k, r.x + 12, y + 4 + k, col);
         }
       }
-      drawLabel(g, r.x + 18, y + 1, it.label ?? '', col);
+      if (m.plain) g.text(r.x + 6, y + 1, it.label ?? '', col);
+      else drawLabel(g, r.x + 18, y + 1, it.label ?? '', col);
       if (it.key) g.text(r.x + keyX, y + 1, it.key, col);
     });
   }
@@ -1043,6 +1087,8 @@ export class Desktop {
 
   public openBar(f: Frame, i: number, dropped = true): void {
     this.menu = {
+      plain: false,
+      minW: 0,
       frame: f,
       menus: f.content.menus?.() ?? [],
       cur: i,
@@ -1057,8 +1103,27 @@ export class Desktop {
     this.dirty = true;
   }
 
-  public popup(items: MenuItem[], x: number, y: number, onPick: (id: string) => void, opts: { above?: boolean; anchor?: Rect } = {}): void {
-    this.menu = { frame: null, menus: [{ label: '', items }], cur: 0, open: true, sel: -1, x, y, above: !!opts.above, anchor: opts.anchor ?? null, onPick };
+  public popup(
+    items: MenuItem[],
+    x: number,
+    y: number,
+    onPick: (id: string) => void,
+    opts: { above?: boolean; anchor?: Rect; plain?: boolean; minW?: number; sel?: number } = {}
+  ): void {
+    this.menu = {
+      plain: !!opts.plain,
+      minW: opts.minW ?? 0,
+      frame: null,
+      menus: [{ label: '', items }],
+      cur: 0,
+      open: true,
+      sel: opts.sel ?? -1,
+      x,
+      y,
+      above: !!opts.above,
+      anchor: opts.anchor ?? null,
+      onPick,
+    };
     this.dirty = true;
   }
 
@@ -1157,7 +1222,7 @@ export class Desktop {
         if (e.key.length === 1) {
           const k = e.key.toLowerCase();
           if (m.open) {
-            const i = items.findIndex((it) => !it.sep && ampKey(it.label ?? '') === k);
+            const i = items.findIndex((it) => !it.sep && (m.plain ? (it.label ?? '').toLowerCase().startsWith(k) : ampKey(it.label ?? '') === k));
             if (i >= 0) this.pick(i);
             else this.beep();
           } else {
@@ -1209,9 +1274,17 @@ export class Desktop {
   // ---------------------------------------------------------------- input
 
   public onMouseMove(x: number, y: number): void {
+    const moved = Math.abs(x - this.mx) + Math.abs(y - this.my) > 3;
+    if (this.look.trails) {
+      this.trail.push([this.mx, this.my]);
+      if (this.trail.length > 6) this.trail.shift();
+    } else if (this.trail.length > 0) {
+      this.trail = [];
+    }
     this.mx = x;
     this.my = y;
     this.dirty = true;
+    if (moved && this.wake()) return;
     if (this.busy > 0) return;
     if (this.capture) {
       this.capture.move(x, y);
@@ -1222,10 +1295,15 @@ export class Desktop {
     else this.host.mouse('move', x, y, 0);
   }
 
-  public onMouseDown(x: number, y: number, btn: number): void {
+  /** Earlier pointer positions, drawn as a trail when Mouse Trails is on. */
+  public trail: Array<[number, number]> = [];
+
+  public onMouseDown(x: number, y: number, button: number): void {
+    const btn = this.look.swapButtons ? (button === 0 ? 2 : button === 2 ? 0 : button) : button;
     this.mx = x;
     this.my = y;
     this.dirty = true;
+    if (this.wake()) return;
     if (this.busy > 0) return;
     if (this.kb) {
       this.endKeyboardDrag(true);
@@ -1236,7 +1314,7 @@ export class Desktop {
     let kind: 'down' | 'dbl' = 'down';
     if (btn === 0) {
       const d = this.lastDown;
-      if (this.time - d.t < 0.5 && Math.abs(x - d.x) < 5 && Math.abs(y - d.y) < 5) {
+      if (this.time - d.t < this.look.doubleClick && Math.abs(x - d.x) < 5 && Math.abs(y - d.y) < 5) {
         kind = 'dbl';
         d.t = -9;
       } else {
@@ -1272,9 +1350,16 @@ export class Desktop {
     else this.host.activate(f);
   }
 
+  public onKeyUp(e: KeyLike): void {
+    this.mods = { shift: !!e.shiftKey, ctrl: !!e.ctrlKey };
+  }
+
   public onKey(e: KeyLike): void {
     this.dirty = true;
-    if (this.busy > 0 || MODIFIER_KEYS.has(e.key)) return;
+    this.mods = { shift: !!e.shiftKey || e.key === 'Shift', ctrl: !!e.ctrlKey || e.key === 'Control' };
+    if (MODIFIER_KEYS.has(e.key)) return;
+    if (this.wake()) return;
+    if (this.busy > 0) return;
     if (this.kb) {
       this.keyboardDragKey(e);
       return;
