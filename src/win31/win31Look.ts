@@ -364,12 +364,12 @@ class MarqueeSaver extends BlankSaver {
     super();
     this.width = tw(text, 'title');
   }
-  tick(dt: number): void {
+  override tick(dt: number): void {
     super.tick(dt);
     this.x -= dt * this.speed;
     if (this.x < -this.width) this.x = W;
   }
-  draw(g: Gfx): void {
+  override draw(g: Gfx): void {
     super.draw(g);
     g.text(Math.round(this.x), 210, this.text, C.magenta, 'title');
   }
@@ -390,7 +390,7 @@ class MystifySaver extends BlankSaver {
       });
     }
   }
-  tick(dt: number): void {
+  override tick(dt: number): void {
     super.tick(dt);
     this.acc += dt;
     for (const s of this.shapes) {
@@ -413,7 +413,7 @@ class MystifySaver extends BlankSaver {
       }
     }
   }
-  draw(g: Gfx): void {
+  override draw(g: Gfx): void {
     super.draw(g);
     for (const s of this.shapes) {
       for (const poly of [...s.trail, s.pts]) {
@@ -439,7 +439,7 @@ class StarfieldSaver extends BlankSaver {
   private spawn(z: number): number[] {
     return [(this.r() - 0.5) * 2, (this.r() - 0.5) * 2, z];
   }
-  tick(dt: number): void {
+  override tick(dt: number): void {
     super.tick(dt);
     this.stars.forEach((s, i) => {
       s[2] -= dt * this.speed;
@@ -448,7 +448,7 @@ class StarfieldSaver extends BlankSaver {
       if (s[2] <= 0.02 || Math.abs(x) > 1.2 || Math.abs(y) > 1.2) this.stars[i] = this.spawn(1);
     });
   }
-  draw(g: Gfx): void {
+  override draw(g: Gfx): void {
     super.draw(g);
     for (const s of this.stars) {
       const x = W / 2 + (s[0] / s[2]) * (W / 2);

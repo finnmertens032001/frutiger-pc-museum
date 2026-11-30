@@ -1,10 +1,10 @@
-import { ampKey, bevel, C, drawButton, drawLabel, drawVScroll, Gfx, inRect, Rect, rectOutline, SCROLL_W, stripAmp, tw, vScrollHit, wrapText } from './win31Gfx';
+import { ampKey, bevel, C, drawButton, drawHScroll, drawLabel, drawVScroll, Gfx, inRect, Rect, rectOutline, SCROLL_W, stripAmp, theme, tw, vScrollHit, vScrollThumb, wrapText } from './win31Gfx';
 import type { KeyLike } from './win31Types';
 import { Content, Desktop, Frame, MouseEv, SCREEN_H, SCREEN_W, TITLE_H } from './win31Wm';
 
 /** One dialog control. Positions are pixels inside the dialog's client area. */
 export interface Ctl {
-  t: 'label' | 'icon' | 'group' | 'button' | 'edit' | 'check' | 'radio' | 'list';
+  t: 'label' | 'icon' | 'group' | 'button' | 'edit' | 'check' | 'radio' | 'list' | 'combo' | 'custom' | 'hscroll';
   id?: string;
   x: number;
   y: number;
@@ -34,6 +34,14 @@ export interface Ctl {
   top?: number;
   icons?: boolean;
   icon?: string;
+  /** edit: show asterisks */
+  mask?: boolean;
+  /** hscroll: position 0..lim */
+  pos?: number;
+  lim?: number;
+  /** custom: draws itself; `click` gets the position inside the control */
+  paint?: (g: Gfx, x: number, y: number, w: number, h: number) => void;
+  click?: (lx: number, ly: number) => void;
 }
 
 export interface DialogSpec {
@@ -51,7 +59,7 @@ export interface DialogSpec {
 const ROW = 16;
 const CELL = 40;
 const RADIO = ['    ####    ', '  ##    ##  ', ' #        # ', ' #        # ', '#          #', '#          #', '#          #', '#          #', ' #        # ', ' #        # ', '  ##    ##  ', '    ####    '];
-const FOCUSABLE = new Set(['button', 'edit', 'check', 'radio', 'list']);
+const FOCUSABLE = new Set(['button', 'edit', 'check', 'radio', 'list', 'combo', 'hscroll']);
 
 export class Dialog implements Content {
   public frame: Frame;
@@ -194,7 +202,10 @@ export class Dialog implements Content {
   private box(c: Ctl): Rect {
     switch (c.t) {
       case 'edit':
+      case 'combo':
         return { x: c.x, y: c.y, w: c.w ?? 120, h: c.h ?? 22 };
+      case 'hscroll':
+        return { x: c.x, y: c.y, w: c.w ?? 120, h: SCROLL_W };
       case 'check':
       case 'radio':
         return { x: c.x, y: c.y, w: 20 + tw(stripAmp(c.text ?? '')), h: ROW };
@@ -228,14 +239,14 @@ export class Dialog implements Content {
   // ---------------------------------------------------------------- drawing
 
   public draw(g: Gfx, r: Rect): void {
-    g.fill(r.x, r.y, r.w, r.h, C.silver);
+    g.fill(r.x, r.y, r.w, r.h, theme.face);
     const focusBtn = this.cur?.t === 'button';
     this.spec.ctls.forEach((c, i) => {
       const b = this.box(c);
       const x = r.x + b.x;
       const y = r.y + b.y;
       const focused = i === this.focus;
-      const ink = c.grayed ? C.gray : C.black;
+      const ink = c.grayed ? theme.shadow : C.black;
       switch (c.t) {
         case 'label':
           (c.text ?? '').split('\n').forEach((ln, k) => (c.plain ? g.text(x, y + k * ROW, ln, ink) : drawLabel(g, x, y + k * ROW, ln, ink)));
@@ -245,14 +256,14 @@ export class Dialog implements Content {
           break;
         case 'group': {
           if (b.h <= 2) {
-            g.fill(x, y, b.w, 1, C.gray);
-            g.fill(x, y + 1, b.w, 1, C.white);
+            g.fill(x, y, b.w, 1, theme.shadow);
+            g.fill(x, y + 1, b.w, 1, theme.light);
             break;
           }
-          rectOutline(g, x + 1, y + 8, b.w, b.h - 7, C.white);
-          rectOutline(g, x, y + 7, b.w, b.h - 7, C.gray);
+          rectOutline(g, x + 1, y + 8, b.w, b.h - 7, theme.light);
+          rectOutline(g, x, y + 7, b.w, b.h - 7, theme.shadow);
           if (c.text) {
-            g.fill(x + 7, y, tw(stripAmp(c.text)) + 6, ROW, C.silver);
+            g.fill(x + 7, y, tw(stripAmp(c.text)) + 6, ROW, theme.face);
             drawLabel(g, x + 10, y, c.text, C.black);
           }
           break;
@@ -269,7 +280,7 @@ export class Dialog implements Content {
           bevel(g, x - 1, y - 1, b.w + 2, b.h + 2, false);
           g.fill(x, y, b.w, b.h, C.black);
           g.fill(x + 1, y + 1, b.w - 2, b.h - 2, C.white);
-          const val = c.value ?? '';
+          const val = c.mask ? '*'.repeat((c.value ?? '').length) : (c.value ?? '');
           const caret = Math.min(c.caret ?? val.length, val.length);
           const cx = tw(val.slice(0, caret));
           const vis = b.w - 10;
@@ -317,6 +328,30 @@ export class Dialog implements Content {
         }
         case 'list':
           this.drawList(g, c, x, y, b, focused);
+          break;
+        case 'combo': {
+          bevel(g, x - 1, y - 1, b.w + 2, b.h + 2, false);
+          g.fill(x, y, b.w, b.h, C.black);
+          g.fill(x + 1, y + 1, b.w - 2, b.h - 2, C.white);
+          const bx = x + b.w - 18;
+          g.fill(bx, y + 1, 17, b.h - 2, theme.face);
+          bevel(g, bx + 1, y + 1, 16, b.h - 2, true);
+          g.fill(bx, y + 1, 1, b.h - 2, C.black);
+          for (let k = 0; k < 4; k++) g.fill(bx + 6 + k, y + 8 + k, 7 - k * 2, 1, C.black);
+          g.fill(bx + 6, y + 13, 7, 1, C.black);
+          const label = (c.items ?? [])[c.sel ?? -1] ?? '';
+          g.clip(x + 2, y + 2, b.w - 22, b.h - 4);
+          if (focused) g.fill(x + 3, y + 3, b.w - 24, b.h - 6, C.navy);
+          g.text(x + 5, y + Math.floor((b.h - ROW) / 2), label, focused ? C.white : ink);
+          g.unclip();
+          break;
+        }
+        case 'hscroll':
+          drawHScroll(g, x, y, b.w, c.pos ?? 0, c.lim ?? 0);
+          if (focused) g.dotted(x - 2, y - 2, b.w + 4, b.h + 4, C.black);
+          break;
+        case 'custom':
+          c.paint?.(g, x, y, b.w, b.h);
           break;
       }
     });
@@ -377,10 +412,25 @@ export class Dialog implements Content {
     if (ev.btn !== 0) return;
     for (let i = this.spec.ctls.length - 1; i >= 0; i--) {
       const c = this.spec.ctls[i];
-      if (!FOCUSABLE.has(c.t) || c.grayed) continue;
+      if ((!FOCUSABLE.has(c.t) && !(c.t === 'custom' && c.click)) || c.grayed) continue;
       const b = this.box(c);
       if (!inRect(b, lx, ly)) continue;
-      if (c.t === 'button') {
+      if (c.t === 'custom') {
+        c.click?.(lx - b.x, ly - b.y);
+        this.command(c);
+      } else if (c.t === 'combo') {
+        this.focus = i;
+        this.openCombo(c);
+      } else if (c.t === 'hscroll') {
+        this.focus = i;
+        const lim = c.lim ?? 0;
+        const pos = c.pos ?? 0;
+        const thumb = vScrollThumb(b.x, b.w, pos, lim);
+        const page = Math.max(1, Math.round(lim / 8));
+        const d = lx < b.x + SCROLL_W ? -1 : lx >= b.x + b.w - SCROLL_W ? 1 : lx < thumb ? -page : lx >= thumb + SCROLL_W ? page : 0;
+        c.pos = Math.max(0, Math.min(lim, pos + d));
+        if (d) this.command(c);
+      } else if (c.t === 'button') {
         this.focus = i;
         this.pressed = i;
         this.pressedIn = true;
@@ -407,6 +457,21 @@ export class Dialog implements Content {
       this.ui.invalidate();
       return;
     }
+  }
+
+  private openCombo(c: Ctl): void {
+    const cr = this.frame.client();
+    const b = this.box(c);
+    this.ui.popup(
+      (c.items ?? []).map((label, k) => ({ label, id: String(k) })),
+      cr.x + b.x,
+      cr.y + b.y + b.h,
+      (id) => {
+        c.sel = Number(id);
+        this.command(c);
+      },
+      { plain: true, minW: b.w, sel: c.sel ?? -1 }
+    );
   }
 
   private listMouse(c: Ctl, b: Rect, lx: number, ly: number, dbl: boolean): void {
@@ -541,6 +606,29 @@ export class Dialog implements Content {
     if (e.altKey && e.key.length === 1) return this.access(e.key);
     if (c?.t === 'edit') return this.editKey(c, e);
     if (c?.t === 'list' && this.listKey(c, e)) return true;
+    if (c?.t === 'combo') {
+      const n = (c.items ?? []).length;
+      if (e.key === 'F4' || e.key === ' ') {
+        this.openCombo(c);
+        return true;
+      }
+      if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && n > 0) {
+        const next = Math.max(0, Math.min(n - 1, (c.sel ?? 0) + (e.key === 'ArrowUp' ? -1 : 1)));
+        if (next !== c.sel) {
+          c.sel = next;
+          this.command(c);
+        }
+        return true;
+      }
+    }
+    if (c?.t === 'hscroll' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      const next = Math.max(0, Math.min(c.lim ?? 0, (c.pos ?? 0) + (e.key === 'ArrowLeft' ? -1 : 1)));
+      if (next !== c.pos) {
+        c.pos = next;
+        this.command(c);
+      }
+      return true;
+    }
     if (c && (c.t === 'check' || c.t === 'button') && e.key === ' ') {
       if (c.t === 'check') this.toggle(c);
       else this.command(c);
