@@ -145,10 +145,10 @@ export function drawApple(c: CanvasRenderingContext2D, cx: number, cy: number, r
 function ribTextures(maxAniso: number): { map: THREE.CanvasTexture; bump: THREE.CanvasTexture } {
   // fine vertical ribs moulded into the front, 256 px = 4 cm
   const map = canvasTex(256, 8, maxAniso, (c) => {
-    c.fillStyle = '#dfe5e8';
+    c.fillStyle = '#eef2f3';
     c.fillRect(0, 0, 256, 8);
     for (let x = 0; x < 256; x += 8) {
-      c.fillStyle = 'rgba(150,165,172,0.35)';
+      c.fillStyle = 'rgba(170,184,190,0.3)';
       c.fillRect(x, 0, 3, 8);
       c.fillStyle = 'rgba(255,255,255,0.5)';
       c.fillRect(x + 4, 0, 2, 8);
@@ -212,7 +212,7 @@ export function buildImacG3Body(parent: THREE.Object3D, screenTexture: THREE.Tex
     clearcoatRoughness: 0.08,
     ior: 1.45,
     transparent: true,
-    opacity: 0.66,
+    opacity: 0.8,
     depthWrite: false,
     side: THREE.DoubleSide,
     envMapIntensity: 0.9,
@@ -232,8 +232,8 @@ export function buildImacG3Body(parent: THREE.Object3D, screenTexture: THREE.Tex
     emissiveIntensity: 0.06,
   });
   const ribs = ribTextures(maxAniso);
-  const fasciaMat = new THREE.MeshPhysicalMaterial({ color: 0xe9eef0, map: ribs.map, bumpMap: ribs.bump, bumpScale: 0.6, roughness: 0.45, clearcoat: 0.35, clearcoatRoughness: 0.4 });
-  const fasciaPlain = new THREE.MeshPhysicalMaterial({ color: 0xdfe5e8, roughness: 0.45, clearcoat: 0.35, clearcoatRoughness: 0.4 });
+  const fasciaMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: ribs.map, bumpMap: ribs.bump, bumpScale: 0.6, roughness: 0.45, clearcoat: 0.35, clearcoatRoughness: 0.4 });
+  const fasciaPlain = new THREE.MeshPhysicalMaterial({ color: 0xe8edef, roughness: 0.45, clearcoat: 0.35, clearcoatRoughness: 0.4 });
   const blueSolid = new THREE.MeshPhysicalMaterial({ color: BONDI, roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.1, transparent: true, opacity: 0.88 });
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x15181a, roughness: 0.6 });
   const dimBlue = new THREE.MeshStandardMaterial({ color: 0x06495a, roughness: 0.5 });
@@ -249,19 +249,19 @@ export function buildImacG3Body(parent: THREE.Object3D, screenTexture: THREE.Tex
     [0.027, 0.32],
     [0.0, 0.325],
   ].map(([r, y]) => new THREE.Vector2(r, y));
-  const bell = new THREE.Mesh(new THREE.LatheGeometry(bellPts, 28), new THREE.MeshStandardMaterial({ color: 0x1b1d20, roughness: 0.75 }));
+  const bell = new THREE.Mesh(new THREE.LatheGeometry(bellPts, 28), new THREE.MeshStandardMaterial({ color: 0x6d7479, roughness: 0.45, metalness: 0.6 }));
   bell.rotation.x = -Math.PI / 2;
   bell.scale.set(1, 1, 0.8);
   bell.position.set(0, 0.238, Z_FRONT - 0.03);
   const yoke = new THREE.Mesh(new THREE.TorusGeometry(0.042, 0.016, 10, 28), new THREE.MeshStandardMaterial({ color: 0xa5632a, roughness: 0.5, metalness: 0.5 }));
   yoke.position.set(0, 0.238, Z_FRONT - 0.03 - 0.225);
   const metal = new THREE.MeshStandardMaterial({ color: 0xb9bec2, roughness: 0.35, metalness: 0.85 });
-  const frame = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.006, 0.27), metal);
-  frame.position.set(0, 0.122, 0.04);
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.006, 0.2), metal);
+  frame.position.set(0, 0.122, 0.07);
   const frameBack = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.1, 0.006), metal);
   frameBack.position.set(0, 0.17, -0.1);
-  const board = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.004, 0.2), new THREE.MeshStandardMaterial({ color: 0x1f7a3d, roughness: 0.6 }));
-  board.position.set(0, 0.072, -0.02);
+  const board = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.004, 0.15), new THREE.MeshStandardMaterial({ color: 0x1f7a3d, roughness: 0.6 }));
+  board.position.set(0, 0.075, 0.0);
   const cdMech = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.024, 0.14), new THREE.MeshStandardMaterial({ color: 0x8a9095, roughness: 0.5, metalness: 0.4 }));
   cdMech.position.set(0, 0.078, 0.105);
   inner.add(bell, yoke, frame, frameBack, board, cdMech);
@@ -302,7 +302,7 @@ export function buildImacG3Body(parent: THREE.Object3D, screenTexture: THREE.Tex
     return ring;
   };
   const FACE_K = 0.966;
-  const wrap = new THREE.Mesh(loft([fRing(r0.z - 0.004, 1.004), fRing(Z_FRONT - 0.012, 1.004), fRing(Z_FRONT - 0.004, 0.992), fRing(Z_FRONT, FACE_K)]), fasciaMat);
+  const wrap = new THREE.Mesh(loft([fRing(Z_FRONT, FACE_K), fRing(Z_FRONT - 0.004, 0.992), fRing(Z_FRONT - 0.012, 1.004), fRing(r0.z - 0.006, 1.004)]), fasciaMat);
   body.add(wrap);
 
   const SCREEN_Y = 0.2365;
@@ -452,7 +452,7 @@ export function buildImacG3Body(parent: THREE.Object3D, screenTexture: THREE.Tex
   body.add(tray);
 
   // ---------------------------------------------------------------- top: vent ribs and the carry handle
-  for (const s of [0.36, 0.41, 0.46, 0.51, 0.56]) body.add(ribAcross(s, Math.PI / 2 - 0.62, Math.PI / 2 + 0.62, 0.0032, dimBlue));
+  for (const s of [0.46, 0.51, 0.56, 0.61, 0.66]) body.add(ribAcross(s, Math.PI / 2 - 0.62, Math.PI / 2 + 0.62, 0.0032, dimBlue));
   const handle = new THREE.Group();
   const rim = new THREE.Mesh(new THREE.TorusGeometry(0.04, 0.0115, 12, 48), new THREE.MeshPhysicalMaterial({ color: 0xedf2f4, roughness: 0.35, clearcoat: 0.5, transparent: true, opacity: 0.94 }));
   rim.scale.set(1.85, 1, 0.9);
@@ -463,12 +463,12 @@ export function buildImacG3Body(parent: THREE.Object3D, screenTexture: THREE.Tex
   bar.rotation.z = Math.PI / 2;
   bar.position.z = 0.004;
   handle.add(pit, rim, bar);
-  place(handle, 0.74, Math.PI / 2, 0.003);
+  place(handle, 0.82, Math.PI / 2, 0.003);
   body.add(handle);
 
   // ---------------------------------------------------------------- rear: Apple logo, power inlet, vent fins
   const logo = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.04, 0.04),
+    new THREE.PlaneGeometry(0.046, 0.046),
     new THREE.MeshStandardMaterial({
       map: canvasTex(128, 128, maxAniso, (c) => {
         c.clearRect(0, 0, 128, 128);
@@ -481,7 +481,7 @@ export function buildImacG3Body(parent: THREE.Object3D, screenTexture: THREE.Tex
     })
   );
   logo.renderOrder = 5;
-  place(logo, 0.93, -Math.PI / 2, 0.0015);
+  place(logo, 0.987, -Math.PI / 2, 0.002);
   body.add(logo);
   const inlet = new THREE.Group();
   const inletRim = new THREE.Mesh(new THREE.TorusGeometry(0.013, 0.003, 8, 24), fasciaPlain);
@@ -489,7 +489,7 @@ export function buildImacG3Body(parent: THREE.Object3D, screenTexture: THREE.Tex
   inlet.add(inletRim, inletHole);
   place(inlet, 0.9, -0.62, 0.001);
   body.add(inlet);
-  for (const s of [0.8, 0.83, 0.86]) body.add(ribAcross(s, -Math.PI / 2 - 0.42, -Math.PI / 2 + 0.42, 0.0022, new THREE.MeshStandardMaterial({ color: 0x9aa5ab, roughness: 0.6 })));
+  for (const s of [0.84, 0.87, 0.9]) body.add(ribAcross(s, -Math.PI / 2 - 0.42, -Math.PI / 2 + 0.42, 0.0022, new THREE.MeshStandardMaterial({ color: 0x9aa5ab, roughness: 0.6 })));
 
   // ---------------------------------------------------------------- right side: the port bay behind its door
   const bay = new THREE.Group();
@@ -577,18 +577,22 @@ export function buildImacG3Body(parent: THREE.Object3D, screenTexture: THREE.Tex
     foot.position.set(p.x, (FEET + 0.004) / 2, p.z);
     parent.add(foot);
   }
-  const fr = ringAt(0.1);
-  const hinge = new THREE.Vector3(0, fr.cy - fr.b + 0.004, fr.z - 0.02).applyMatrix4(body.matrix);
-  const footLen = Math.hypot(hinge.y, 0.05);
+  const fr = ringAt(0.16);
+  const hinge = new THREE.Vector3(0, fr.cy - fr.b + 0.002, fr.z).applyMatrix4(body.matrix);
+  const tip = new THREE.Vector3(0, 0.004, Z_FRONT + 0.035);
+  const yAxis = tip.clone().sub(hinge);
+  const footLen = yAxis.length();
+  yAxis.normalize();
+  const xAxis = new THREE.Vector3(1, 0, 0);
   const stand = new THREE.Group();
   stand.position.copy(hinge);
-  stand.rotation.x = Math.atan2(0.05, hinge.y) + Math.PI / 2;
+  stand.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(xAxis, yAxis, new THREE.Vector3().crossVectors(xAxis, yAxis)));
   const standShape = new THREE.Shape();
-  roundedRect(0.2, footLen, 0.02).forEach(([x, y], k) => (k === 0 ? standShape.moveTo(x, y + footLen / 2) : standShape.lineTo(x, y + footLen / 2)));
+  roundedRect(0.215, footLen, 0.022).forEach(([x, y], k) => (k === 0 ? standShape.moveTo(x, y + footLen / 2) : standShape.lineTo(x, y + footLen / 2)));
   const standHole = new THREE.Path();
-  roundedRect(0.15, footLen * 0.5, 0.012)
+  roundedRect(0.17, footLen * 0.62, 0.014)
     .reverse()
-    .forEach(([x, y], k) => (k === 0 ? standHole.moveTo(x, y + footLen * 0.48) : standHole.lineTo(x, y + footLen * 0.48)));
+    .forEach(([x, y], k) => (k === 0 ? standHole.moveTo(x, y + footLen * 0.46) : standHole.lineTo(x, y + footLen * 0.46)));
   standShape.holes.push(standHole);
   const standMesh = new THREE.Mesh(new THREE.ExtrudeGeometry(standShape, { depth: 0.007, bevelEnabled: true, bevelSize: 0.002, bevelThickness: 0.002, bevelSegments: 2 }), blueSolid);
   standMesh.position.z = -0.0035;

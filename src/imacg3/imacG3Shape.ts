@@ -38,14 +38,14 @@ export interface Ring {
 export function ringAt(s: number): Ring {
   const t = Math.max(0, Math.min(1, s));
   const top = TIP_Y + (0.025 + G3_BODY_H - TIP_Y) * Math.pow(1 - Math.pow(t, 2.2), 0.62);
-  const bottom = TIP_Y - (TIP_Y - 0.025) * Math.pow(1 - Math.pow(t, 4), 0.5);
-  const a = (G3_W / 2) * (1 - 0.3 * sstep(0.1, 0.95, t)) * Math.pow(1 - Math.pow(t, 6), 0.5);
+  const bottom = TIP_Y - (TIP_Y - 0.025) * Math.pow(1 - Math.pow(t, 7), 0.5);
+  const a = (G3_W / 2) * (1 - 0.3 * sstep(0.1, 0.95, t)) * Math.pow(1 - Math.pow(t, 10), 0.5);
   return {
     z: G3_D / 2 - t * G3_D,
     a: Math.max(a, 0.0005),
     b: Math.max((top - bottom) / 2, 0.0005),
     cy: (top + bottom) / 2,
-    n: 4.1 - 1.5 * t,
+    n: 5.6 - 2.9 * Math.pow(t, 0.7),
     seam: 0.105 + 0.05 * t,
   };
 }
