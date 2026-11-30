@@ -126,6 +126,8 @@ export class Frame {
 export interface Capture {
   move(x: number, y: number): void;
   up(x: number, y: number): void;
+  /** Another mouse button went down while the first is still held. */
+  second?(x: number, y: number, btn: number): void;
   draw?(g: Gfx): void;
 }
 
@@ -486,7 +488,11 @@ export class FrameHost {
       } else if (z === 'client') {
         const send = (k: MouseEv['kind'], mx: number, my: number) =>
           f.content.onMouse?.({ kind: k, x: mx, y: my, btn, r: f.client(), shift: this.ui.mods.shift, ctrl: this.ui.mods.ctrl });
-        this.ui.capture = { move: (mx, my) => send('move', mx, my), up: (mx, my) => send('up', mx, my) };
+        this.ui.capture = {
+          move: (mx, my) => send('move', mx, my),
+          up: (mx, my) => send('up', mx, my),
+          second: (mx, my, b2) => f.content.onMouse?.({ kind: 'down', x: mx, y: my, btn: b2, r: f.client(), shift: this.ui.mods.shift, ctrl: this.ui.mods.ctrl }),
+        };
         send(kind, x, y);
       }
       return true;
@@ -707,6 +713,8 @@ export class Desktop {
   /** Seconds since the last key or mouse input. */
   public idle = 0;
   public fs: WinFs;
+  /** Text on the Clipboard (Cut, Copy and Paste share it between programs). */
+  public clipboard = '';
   public mx = SCREEN_W / 2;
   public my = SCREEN_H / 2;
   public cursor: CursorId = 'arrow';
@@ -1374,7 +1382,10 @@ export class Desktop {
       this.endKeyboardDrag(true);
       return;
     }
-    if (this.capture) return;
+    if (this.capture) {
+      this.capture.second?.(x, y, btn);
+      return;
+    }
     this.btnDown = true;
     let kind: 'down' | 'dbl' = 'down';
     if (btn === 0) {
