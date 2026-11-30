@@ -750,7 +750,7 @@ export class Desktop {
     const file = this.profile('WIN.INI', 'Sounds', event, '').split(',')[0].trim().toLowerCase();
     const enabled = this.profile('WIN.INI', 'windows', 'Beep', 'yes').toLowerCase() !== 'no';
     const kind = ({ 'ding.wav': 'ding', 'chord.wav': 'chord', 'chimes.wav': 'chimes', 'tada.wav': 'tada' } as const)[file];
-    if (kind && enabled && this.fileExists(`${WINDIR}\\${file.toUpperCase()}`.replace('\\\\', '\\'))) this.sys.sound(kind);
+    if (kind && enabled && this.fileExists(`${WINDIR}\\${file.toUpperCase()}`)) this.sys.sound(kind);
     else if (event === 'SystemDefault' && enabled) this.sys.sound('beep');
   }
 
