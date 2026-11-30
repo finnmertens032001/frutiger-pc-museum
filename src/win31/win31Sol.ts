@@ -1,7 +1,7 @@
 /** Solitaire (SOL.EXE): Klondike with code-drawn cards and backs, three scoring systems, undo and the bouncing-card finish. */
 import { drawRaster, Pic, shape, solid } from './win31Bitmap';
 import { aboutBox, Dialog } from './win31Dialog';
-import { Bitmap, C, Gfx, inRect, makeFace, rasterText, Rect, rectOutline, theme, tw } from './win31Gfx';
+import { Bitmap, C, Gfx, makeFace, rasterText, Rect, rectOutline, theme, tw } from './win31Gfx';
 import type { KeyLike } from './win31Types';
 import { Content, Desktop, Frame, Menu, MouseEv } from './win31Wm';
 
@@ -352,7 +352,7 @@ export class Solitaire implements Content {
   ) {
     const g = (k: string, d: string) => ui.profile('WIN.INI', 'Solitaire', k, d);
     this.deck = Math.max(0, Math.min(DECKS.length - 1, Number(g('Back', '0')) || 0));
-    const opt = Number(g('Options', '91')) || 0; // bit 0 draw three, 1 status bar, 3 timed, 4 outline, 6 keep score
+    const opt = Number(g('Options', '11')) || 0; // bit 0 draw three, 1 status bar, 3 timed, 4 outline, 6 keep score
     this.draw3 = !!(opt & 1);
     this.statusBar = !!(opt & 2);
     this.timed = !!(opt & 8);
@@ -801,9 +801,5 @@ export class Solitaire implements Content {
     else return false;
     this.ui.invalidate();
     return true;
-  }
-
-  public get inPlay(): boolean {
-    return inRect(this.frame.client(), this.ui.mx, this.ui.my);
   }
 }
