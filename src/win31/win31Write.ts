@@ -407,7 +407,7 @@ export class Write implements Content {
         if (!fp.pic) Object.assign(t, { align: fp.align, spacing: fp.spacing, left: fp.left, right: fp.right, first: fp.first });
       }
       if (fp.pic) {
-        this.insertPicture(fp.pic);
+        this.insertPicture(fp.pic, fp.link);
         return;
       }
       for (let i = 0; i < fp.text.length; i++) this.insertRun(fp.text[i], styleId(this.doc, f.styles[fp.st[i]] ?? f.styles[0]));
