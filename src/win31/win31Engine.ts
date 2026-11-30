@@ -831,6 +831,11 @@ export class Win31Engine implements ShellHost, WinSys {
     }
   }
 
+  /** Tab moves between the fields of a Windows dialog instead of leaning out. */
+  public get wantsTab(): boolean {
+    return this.bootPhase === 'windows' && !this.box && !!this.desktop?.host.active?.dialog;
+  }
+
   public get wantsEscape(): boolean {
     if (this.bootPhase === 'windows') {
       return this.box ? (this.box.shell.program?.wantsEscape ?? false) : (this.desktop?.wantsEscape ?? false);

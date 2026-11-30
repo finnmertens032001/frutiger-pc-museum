@@ -9,14 +9,14 @@ const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
  */
 export function drawSplash(g: Gfx, w: number, h: number): void {
   // sky: blue at the top fading through cyan to white, dithered in 4-pixel bands
-  for (let y = 0; y < h; y += 2) {
+  for (let y = 0; y < h; y++) {
     const t = y / h;
-    const [a, b, f] = t < 0.55 ? [C.blue, C.cyan, t / 0.55] : [C.cyan, C.white, (t - 0.55) / 0.45];
-    g.fill(0, y, w, 2, a);
+    const [a, b, f] = t < 0.5 ? [C.blue, C.cyan, 0.25 + (t / 0.5) * 0.75] : [C.cyan, C.white, (t - 0.5) / 0.5];
+    g.fill(0, y, w, 1, a);
     const level = Math.round(f * 16);
     for (let k = 0; k < 4; k++) {
-      if (BAYER[((y >> 1) % 4) * 4 + k] < level) {
-        for (let x = k * 2; x < w; x += 8) g.fill(x, y, 2, 2, b);
+      if (BAYER[(y % 4) * 4 + k] < level) {
+        for (let x = k; x < w; x += 4) g.fill(x, y, 1, 1, b);
       }
     }
   }
@@ -54,9 +54,10 @@ export function drawSplash(g: Gfx, w: number, h: number): void {
   }
 
   const tx = fx + pane * 2 + gap + 34;
-  g.text(tx + 2, fy + 2, 'MICROSOFT', C.black, 'sys');
-  g.text(tx, fy + 20, 'WINDOWS', C.black, 'title');
-  g.text(tx + 2, fy + 62, 'Version 3.1', C.black, 'sys');
+  g.text(tx + 2, fy + 2, 'MICROSOFT', C.white, 'sys');
+  g.text(tx + 2, fy + 22, 'WINDOWS', C.navy, 'title');
+  g.text(tx, fy + 20, 'WINDOWS', C.white, 'title');
+  g.text(tx + 2, fy + 62, 'Version 3.1', C.white, 'sys');
   const legal = 'Copyright \u00a9 Microsoft Corporation 1985-1992.  All Rights Reserved.';
   g.text(Math.floor((w - tw(legal, 'sans')) / 2), h - 40, legal, C.black, 'sans');
 }

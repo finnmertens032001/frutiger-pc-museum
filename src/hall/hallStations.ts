@@ -49,7 +49,8 @@ export interface HallStationHandle {
   resetMachine: () => void;
   dispose: () => void;
   /** True while the machine shows something that Esc should close instead of leaning out. */
-  wantsEscape?: () => boolean;
+  /** True when Esc (or Tab) should go to the machine instead of leaning out; the key event is passed in. */
+  wantsEscape?: (e?: KeyboardEvent) => boolean;
   /** Switches shown in the hardware panel while leaned in. */
   getPanel?: () => StationPanelItem[];
   onPanelAction?: (id: string) => void;
@@ -952,7 +953,12 @@ export function buildAllHallStations(
             : engine.box
               ? 'MS-DOS Prompt inside Windows · Type EXIT to return to Windows'
               : 'Type WIN to start Windows 3.1, or MS-DOS commands (DIR, HELP, EDIT, MEM, FORMAT A:, SCANDISK, DEFRAG) · Click the power switch, turbo, reset or a floppy',
-        wantsEscape: () => engine.wantsEscape,
+        wantsEscape: (e) => {
+          const inWindows = engine.bootPhase === 'windows' && !engine.box;
+          if (e?.key === 'Tab') return engine.wantsTab || (inWindows && (e.ctrlKey || e.altKey));
+          // Ctrl+Esc is the Task List
+          return (inWindows && !!e?.ctrlKey) || engine.wantsEscape;
+        },
         getPanel: () => {
           const disk = FLOPPY_SPECS.find((f) => f.id === engine.inserted);
           return [
