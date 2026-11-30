@@ -118,6 +118,9 @@ export class Shell {
   public errorlevel = 0;
   public tsr = new Set<string>();
   public diskBusy: 'hdd' | 'fdd' | null = null;
+  /** Set for a prompt opened from Windows: EXIT ends the session and calls this. */
+  public onExit: (() => void) | null = null;
+  private exiting = false;
 
   private proc: Proc | null = null;
   private wait: ShellWait | null = null;
@@ -160,7 +163,7 @@ export class Shell {
       IF: (a) => this.cmdIf(a),
       CALL: (a) => this.cmdCall(a),
       LH: (a) => this.cmdCall(a),
-      EXIT: () => this.say(''),
+      EXIT: () => this.cmdExit(),
       VERIFY: () => this.say('VERIFY is off\n'),
       BREAK: () => this.say('BREAK is off\n'),
     };
@@ -187,6 +190,7 @@ export class Shell {
       SCANDISK: (a) => this.cmdProgram('SCANDISK', a),
       DEFRAG: (a) => this.cmdProgram('DEFRAG', a),
       FDISK: (a) => this.cmdProgram('FDISK', a),
+      WIN: (a) => this.cmdWin(a),
     };
   }
 
@@ -218,6 +222,11 @@ export class Shell {
     if (!this.proc) return;
     const r = this.proc.next(input);
     if (r.done) {
+      if (this.exiting && this.onExit) {
+        this.stop();
+        this.onExit();
+        return;
+      }
       this.start(this.interactive());
       return;
     }
@@ -235,6 +244,21 @@ export class Shell {
       w.program.draw(this.screen);
       w.program.dirty = false;
     }
+  }
+
+  /** Called when the Windows session ends: the WIN command returns to the prompt. */
+  public resume(): void {
+    if (this.wait?.kind === 'windows') this.advance('');
+  }
+
+  /** A prompt opened from Windows: runs one command and ends, or stays until EXIT. */
+  public *session(command: string | null): Proc {
+    if (command) {
+      yield* this.execLine(command);
+      this.exiting = true;
+      return;
+    }
+    yield* this.interactive();
   }
 
   public tick(dt: number): void {
@@ -289,7 +313,7 @@ export class Shell {
       this.start(this.interactive());
       return;
     }
-    if (!w || w.kind === 'delay' || MODIFIERS.has(e.key)) return;
+    if (!w || w.kind === 'delay' || w.kind === 'windows' || MODIFIERS.has(e.key)) return;
     if (w.kind === 'key') {
       this.advance(e.key);
       return;
@@ -344,7 +368,7 @@ export class Shell {
     let guard = 0;
     while (!r.done && guard++ < 100000) {
       const w = r.value;
-      r = g.next(w.kind === 'delay' || w.kind === 'program' ? '' : (inputs.shift() ?? ''));
+      r = g.next(w.kind === 'delay' || w.kind === 'program' || w.kind === 'windows' ? '' : (inputs.shift() ?? ''));
     }
   }
 
@@ -353,6 +377,7 @@ export class Shell {
       if (this.echo) this.out('\n' + this.promptText());
       const line: string = yield { kind: 'line', history: true };
       yield* this.execLine(line);
+      if (this.exiting && this.onExit) return;
     }
   }
 
@@ -663,6 +688,7 @@ export class Shell {
           }
           const impl = this.external[base];
           if (impl) yield* impl(args);
+          else if (sd.parts[0] === 'WINDOWS') this.out('This program requires Microsoft Windows.\n');
           else this.out('Program too big to fit in memory\n');
           return;
         }
@@ -1189,6 +1215,14 @@ export class Shell {
   }
 
   // ---------------------------------------------------------------- external commands
+
+  private *cmdExit(): Proc {
+    if (this.onExit) this.exiting = true;
+  }
+
+  private *cmdWin(args: string): Proc {
+    if (this.host.startWindows?.(args)) yield { kind: 'windows' };
+  }
 
   private *cmdProgram(name: string, args: string): Proc {
     const p = this.host.program(name, args);

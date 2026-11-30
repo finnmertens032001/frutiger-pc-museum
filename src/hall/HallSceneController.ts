@@ -371,9 +371,9 @@ export class HallSceneController {
 
     // When leaned into a computer: Esc or Tab leans back out, otherwise route keys directly to OS
     if (this.activeStation) {
-      // Esc leans out unless the machine is showing something that Esc closes (a menu, SETUP)
-      const escToMachine = e.key === 'Escape' && (this.activeStation.wantsEscape?.() ?? false);
-      if ((e.key === 'Escape' && !escToMachine) || e.key === 'Tab') {
+      // Esc and Tab lean out unless the machine is showing something that needs them (a menu, a dialog, SETUP)
+      const leanKey = e.key === 'Escape' || e.key === 'Tab';
+      if (leanKey && !(this.activeStation.wantsEscape?.(e) ?? false)) {
         e.preventDefault();
         this.leanOut();
         return;

@@ -1,5 +1,9 @@
-import { WIN31_BORDER_X, WIN31_BORDER_Y, type Win31Engine } from './win31Engine';
+import { WIN31_BORDER_X, WIN31_BORDER_Y, WIN31_GFX_BORDER, type Win31Engine } from './win31Engine';
+import { Bitmap, colorRgb, CURSORS, FONT_H, FontId, Gfx, nearestPalette, setTextMeasurer, WIN_PALETTE } from './win31Gfx';
+import { getIcon, ICON_TRANSPARENT } from './win31Icons';
 import { TEXT_COLS, TEXT_ROWS } from './win31Screen';
+import { drawSplash } from './win31Splash';
+import { SCREEN_H, SCREEN_W } from './win31Wm';
 
 export const VGA_COLORS = [
   '#000000', '#0000aa', '#00aa00', '#00aaaa', '#aa0000', '#aa00aa', '#aa5500', '#aaaaaa',
@@ -131,9 +135,13 @@ export function renderWin31Screen(ctx: CanvasRenderingContext2D, engine: Win31En
   ctx.imageSmoothingEnabled = false;
   ctx.fillStyle = '#000000';
   ctx.fillRect(0, 0, w, h);
-  if (engine.bootPhase === 'off' || engine.bootPhase === 'warmup') return;
+  if (engine.bootPhase === 'off' || engine.bootPhase === 'warmup' || engine.blackout > 0) return;
+  if (engine.gfx !== 'none') {
+    renderGraphics(ctx, engine);
+    return;
+  }
 
-  const s = engine.screen;
+  const s = engine.activeScreen;
   ctx.save();
   ctx.translate(WIN31_BORDER_X, WIN31_BORDER_Y);
   for (let y = 0; y < TEXT_ROWS; y++) {
@@ -162,6 +170,315 @@ export function renderWin31Screen(ctx: CanvasRenderingContext2D, engine: Win31En
     const fg = (s.attrs[s.cy * TEXT_COLS + s.cx] ?? 7) & 15;
     ctx.fillStyle = VGA_COLORS[fg || 7] ?? '#aaaaaa';
     ctx.fillRect(s.cx * CELL_W, s.cy * CELL_H + 13, CELL_W, 2);
+  }
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------- Windows graphics mode
+
+const FONT_CSS: Record<FontId, { css: string; base: number; cut: number }> = {
+  sys: { css: 'bold 13px "Liberation Sans", Arial, Helvetica, sans-serif', base: 12, cut: 105 },
+  sans: { css: '11px "Liberation Sans", Arial, Helvetica, sans-serif', base: 10, cut: 80 },
+  title: { css: 'bold 34px "Liberation Sans", Arial, Helvetica, sans-serif', base: 29, cut: 120 },
+  serif: { css: '16px "Liberation Serif", "Times New Roman", Times, serif', base: 14, cut: 90 },
+  mono: { css: '13px "Liberation Mono", "Courier New", Courier, monospace', base: 11, cut: 90 },
+};
+
+let measureCtx: CanvasRenderingContext2D | null = null;
+const advances = new Map<string, number>();
+
+function advance(font: FontId, ch: string): number {
+  const key = font + ch;
+  let a = advances.get(key);
+  if (a === undefined) {
+    if (!measureCtx) measureCtx = document.createElement('canvas').getContext('2d')!;
+    measureCtx.font = FONT_CSS[font].css;
+    a = Math.max(1, Math.round(measureCtx.measureText(ch).width));
+    advances.set(key, a);
+  }
+  return a;
+}
+
+function measure(str: string, font: FontId): number {
+  let n = 0;
+  for (const ch of str) n += advance(font, ch);
+  return n;
+}
+
+const winGlyphs = new Map<string, HTMLCanvasElement | null>();
+
+/** One letter as a hard-edged bitmap in a palette colour (no smoothing), or null for a blank. */
+function winGlyph(font: FontId, ch: string, color: number): HTMLCanvasElement | null {
+  const key = `${font}${color}${ch}`;
+  const hit = winGlyphs.get(key);
+  if (hit !== undefined) return hit;
+  let out: HTMLCanvasElement | null = null;
+  if (ch.trim()) {
+    const f = FONT_CSS[font];
+    const c = document.createElement('canvas');
+    c.width = advance(font, ch) + 2;
+    c.height = FONT_H[font];
+    const g = c.getContext('2d', { willReadFrequently: true })!;
+    g.font = f.css;
+    g.textBaseline = 'alphabetic';
+    g.fillStyle = '#000';
+    g.fillText(ch, 0, f.base);
+    const img = g.getImageData(0, 0, c.width, c.height);
+    const hex = WIN_PALETTE[color] ?? '#000000';
+    const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    for (let i = 0; i < img.data.length; i += 4) {
+      const on = (img.data[i + 3] ?? 0) > f.cut;
+      img.data[i] = rgb[0] ?? 0;
+      img.data[i + 1] = rgb[1] ?? 0;
+      img.data[i + 2] = rgb[2] ?? 0;
+      img.data[i + 3] = on ? 255 : 0;
+    }
+    g.putImageData(img, 0, 0);
+    out = c;
+  }
+  winGlyphs.set(key, out);
+  return out;
+}
+
+const iconCanvases = new Map<string, HTMLCanvasElement>();
+
+function iconCanvas(id: string): HTMLCanvasElement {
+  let c = iconCanvases.get(id);
+  if (!c) {
+    c = document.createElement('canvas');
+    c.width = 32;
+    c.height = 32;
+    const g = c.getContext('2d')!;
+    const px = getIcon(id);
+    for (let i = 0; i < px.length; i++) {
+      const v = px[i] ?? ICON_TRANSPARENT;
+      if (v === ICON_TRANSPARENT) continue;
+      g.fillStyle = WIN_PALETTE[v] ?? '#000000';
+      g.fillRect(i % 32, Math.floor(i / 32), 1, 1);
+    }
+    iconCanvases.set(id, c);
+  }
+  return c;
+}
+
+const checkers = new Map<number, CanvasPattern | null>();
+const dithers = new Map<number, CanvasPattern | null>();
+const bitmaps = new Map<string, HTMLCanvasElement>();
+const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+
+/** A colour the 16-colour card cannot show solid: a 4x4 ordered dither of the palette that averages out to it. */
+function ditherPattern(ctx: CanvasRenderingContext2D, c: number): CanvasPattern | null {
+  let pat = dithers.get(c);
+  if (pat !== undefined) return pat;
+  const [r, g, b] = colorRgb(c);
+  const cv = document.createElement('canvas');
+  cv.width = 4;
+  cv.height = 4;
+  const cg = cv.getContext('2d')!;
+  // bright primaries when every channel is 0 or above half, otherwise the dark half of the palette
+  const hi = Math.max(r, g, b) > 128;
+  const top = hi ? 255 : 128;
+  for (let i = 0; i < 16; i++) {
+    const t = (BAYER4[i] + 0.5) / 16;
+    const on = (v: number) => (v / top > t ? top : 0);
+    let rr = on(r);
+    let gg = on(g);
+    let bb = on(b);
+    if (hi && rr === 0 && gg === 0 && bb === 0 && Math.min(r, g, b) / 255 > t * 0.5) rr = gg = bb = 128;
+    if (!hi && rr === 128 && gg === 128 && bb === 128) rr = gg = bb = 128;
+    cg.fillStyle = `rgb(${rr},${gg},${bb})`;
+    cg.fillRect(i % 4, Math.floor(i / 4), 1, 1);
+  }
+  pat = ctx.createPattern(cv, 'repeat');
+  dithers.set(c, pat);
+  return pat;
+}
+
+function bitmapCanvas(bmp: Bitmap): HTMLCanvasElement {
+  let c = bitmaps.get(bmp.key);
+  if (!c) {
+    c = document.createElement('canvas');
+    c.width = bmp.w;
+    c.height = bmp.h;
+    const g = c.getContext('2d')!;
+    const img = g.createImageData(bmp.w, bmp.h);
+    for (let i = 0; i < bmp.px.length; i++) {
+      const [r, gg, b] = colorRgb(bmp.px[i] & 15);
+      img.data[i * 4] = r;
+      img.data[i * 4 + 1] = gg;
+      img.data[i * 4 + 2] = b;
+      img.data[i * 4 + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+    if (bitmaps.size > 60) bitmaps.clear();
+    bitmaps.set(bmp.key, c);
+  }
+  return c;
+}
+
+class CanvasGfx implements Gfx {
+  constructor(private ctx: CanvasRenderingContext2D) {}
+
+  fill(x: number, y: number, w: number, h: number, c: number): void {
+    if (w <= 0 || h <= 0) return;
+    this.ctx.fillStyle = c < 16 ? (WIN_PALETTE[c] ?? '#000000') : (ditherPattern(this.ctx, c) ?? '#000000');
+    this.ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+  }
+
+  blit(bmp: Bitmap, x: number, y: number, tile?: { w: number; h: number }): void {
+    const cv = bitmapCanvas(bmp);
+    if (!tile) {
+      this.ctx.drawImage(cv, Math.round(x), Math.round(y));
+      return;
+    }
+    const pat = this.ctx.createPattern(cv, 'repeat');
+    if (!pat) return;
+    this.ctx.save();
+    this.ctx.translate(Math.round(x), Math.round(y));
+    this.ctx.fillStyle = pat;
+    this.ctx.fillRect(0, 0, tile.w, tile.h);
+    this.ctx.restore();
+  }
+
+  text(x: number, y: number, str: string, c: number, font: FontId = 'sys'): void {
+    let px = Math.round(x);
+    const py = Math.round(y);
+    const ink = nearestPalette(c);
+    for (const ch of str) {
+      const gl = winGlyph(font, ch, ink);
+      if (gl) this.ctx.drawImage(gl, px, py);
+      px += advance(font, ch);
+    }
+  }
+
+  icon(x: number, y: number, id: string, scale = 1): void {
+    this.ctx.drawImage(iconCanvas(id), Math.round(x), Math.round(y), 32 * scale, 32 * scale);
+  }
+
+  clip(x: number, y: number, w: number, h: number): void {
+    this.ctx.save();
+    this.ctx.beginPath();
+    this.ctx.rect(Math.round(x), Math.round(y), Math.max(0, Math.round(w)), Math.max(0, Math.round(h)));
+    this.ctx.clip();
+  }
+
+  unclip(): void {
+    this.ctx.restore();
+  }
+
+  dotted(x: number, y: number, w: number, h: number, c: number): void {
+    this.ctx.fillStyle = WIN_PALETTE[nearestPalette(c)] ?? '#000000';
+    for (let i = 0; i < w; i += 2) {
+      this.ctx.fillRect(x + i, y, 1, 1);
+      this.ctx.fillRect(x + i, y + h - 1, 1, 1);
+    }
+    for (let j = 0; j < h; j += 2) {
+      this.ctx.fillRect(x, y + j, 1, 1);
+      this.ctx.fillRect(x + w - 1, y + j, 1, 1);
+    }
+  }
+
+  outline(x: number, y: number, w: number, h: number): void {
+    const t = 3;
+    this.ctx.save();
+    this.ctx.globalCompositeOperation = 'difference';
+    this.ctx.fillStyle = '#ffffff';
+    this.ctx.fillRect(x, y, w, t);
+    this.ctx.fillRect(x, y + h - t, w, t);
+    this.ctx.fillRect(x, y + t, t, h - t * 2);
+    this.ctx.fillRect(x + w - t, y + t, t, h - t * 2);
+    this.ctx.restore();
+  }
+
+  checker(x: number, y: number, w: number, h: number, c1: number, c2: number): void {
+    c1 = nearestPalette(c1);
+    c2 = nearestPalette(c2);
+    const key = c1 * 16 + c2;
+    let pat = checkers.get(key);
+    if (pat === undefined) {
+      const c = document.createElement('canvas');
+      c.width = 2;
+      c.height = 2;
+      const g = c.getContext('2d')!;
+      g.fillStyle = WIN_PALETTE[c1] ?? '#000000';
+      g.fillRect(0, 0, 2, 2);
+      g.fillStyle = WIN_PALETTE[c2] ?? '#000000';
+      g.fillRect(0, 0, 1, 1);
+      g.fillRect(1, 1, 1, 1);
+      pat = this.ctx.createPattern(c, 'repeat');
+      checkers.set(key, pat);
+    }
+    if (!pat) return;
+    this.ctx.fillStyle = pat;
+    this.ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+  }
+
+  line(x1: number, y1: number, x2: number, y2: number, c: number): void {
+    let x = Math.round(x1);
+    let y = Math.round(y1);
+    const ex = Math.round(x2);
+    const ey = Math.round(y2);
+    const dx = Math.abs(ex - x);
+    const dy = -Math.abs(ey - y);
+    const sx = x < ex ? 1 : -1;
+    const sy = y < ey ? 1 : -1;
+    let err = dx + dy;
+    this.ctx.fillStyle = WIN_PALETTE[nearestPalette(c)] ?? '#000000';
+    for (let guard = 0; guard < 4000; guard++) {
+      this.ctx.fillRect(x, y, 1, 1);
+      if (x === ex && y === ey) break;
+      const e2 = err * 2;
+      if (e2 >= dy) {
+        err += dy;
+        x += sx;
+      }
+      if (e2 <= dx) {
+        err += dx;
+        y += sy;
+      }
+    }
+  }
+}
+
+let splashCache: HTMLCanvasElement | null = null;
+let measurerInstalled = false;
+
+function renderGraphics(ctx: CanvasRenderingContext2D, engine: Win31Engine): void {
+  if (!measurerInstalled) {
+    setTextMeasurer(measure);
+    measurerInstalled = true;
+  }
+  ctx.save();
+  ctx.translate(WIN31_GFX_BORDER, WIN31_GFX_BORDER);
+  ctx.beginPath();
+  ctx.rect(0, 0, SCREEN_W, SCREEN_H);
+  ctx.clip();
+  const d = engine.desktop;
+  if (engine.gfx === 'splash' || !d) {
+    if (!splashCache) {
+      splashCache = document.createElement('canvas');
+      splashCache.width = SCREEN_W;
+      splashCache.height = SCREEN_H;
+      drawSplash(new CanvasGfx(splashCache.getContext('2d')!), SCREEN_W, SCREEN_H);
+    }
+    ctx.drawImage(splashCache, 0, 0);
+  } else {
+    d.draw(new CanvasGfx(ctx));
+    const cur = CURSORS[d.cursor];
+    if (!d.saver) {
+      for (const [px, py] of [...d.trail, [d.mx, d.my]]) {
+        const ox = px - cur.hx;
+        const oy = py - cur.hy;
+        cur.rows.forEach((row, j) => {
+          for (let i = 0; i < row.length; i++) {
+            const ch = row[i];
+            if (ch === ' ' || ch === undefined) continue;
+            ctx.fillStyle = ch === '#' ? '#000000' : '#ffffff';
+            ctx.fillRect(ox + i, oy + j, 1, 1);
+          }
+        });
+      }
+    }
   }
   ctx.restore();
 }

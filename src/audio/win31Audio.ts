@@ -69,6 +69,26 @@ export function playWin31Sound(kind: Win31Sound): void {
         burst(d, 'highpass', 2600, 0, 0.018, 0.5);
         burst(d, 'lowpass', 420, 0.004, 0.03, 0.5);
         break;
+      case 'ding':
+        tone(d, 'sine', 1568, 0, 0.5, 0.09);
+        tone(d, 'sine', 3136, 0, 0.25, 0.03);
+        break;
+      case 'chord':
+        for (const f of [523, 659, 784]) tone(d, 'triangle', f, 0, 0.7, 0.05);
+        break;
+      case 'chimes':
+        [1047, 880, 784, 659].forEach((f, i) => {
+          tone(d, 'sine', f, i * 0.16, 0.7, 0.06);
+          tone(d, 'sine', f * 2.01, i * 0.16, 0.3, 0.015);
+        });
+        break;
+      case 'tada':
+        for (const f of [392, 494, 587]) tone(d, 'sawtooth', f, 0, 0.16, 0.022);
+        for (const f of [523, 659, 784, 1047]) tone(d, 'sawtooth', f, 0.2, 0.9, 0.022);
+        break;
+      case 'click':
+        burst(d, 'bandpass', 3200, 0, 0.012, 0.35);
+        break;
       case 'switch':
         burst(d, 'bandpass', 1500, 0, 0.03, 0.9);
         break;

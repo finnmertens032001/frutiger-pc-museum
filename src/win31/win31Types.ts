@@ -1,6 +1,6 @@
 import type { TextScreen } from './win31Screen';
 
-export type Win31BootPhase = 'off' | 'warmup' | 'post' | 'sysconfig' | 'setup' | 'halt' | 'dos';
+export type Win31BootPhase = 'off' | 'warmup' | 'post' | 'sysconfig' | 'setup' | 'halt' | 'dos' | 'windows';
 
 /** Structural subset of KeyboardEvent so the engine can be driven from tests. */
 export interface KeyLike {
@@ -86,6 +86,11 @@ export type Win31Sound =
   | 'power_on'
   | 'power_off'
   | 'key'
+  | 'click'
+  | 'ding'
+  | 'chord'
+  | 'chimes'
+  | 'tada'
   | 'switch'
   | 'floppy_insert'
   | 'floppy_eject'
@@ -105,7 +110,9 @@ export type ShellWait =
   | { kind: 'delay'; sec: number; disk?: 'hdd' | 'fdd' }
   | { kind: 'key' }
   | { kind: 'line'; history?: boolean }
-  | { kind: 'program'; program: TextProgram };
+  | { kind: 'program'; program: TextProgram }
+  /** WIN.COM: the shell sleeps until the Windows session ends. */
+  | { kind: 'windows' };
 
 export type VolumeStatus = 'ok' | 'invalid' | 'notready' | 'unformatted';
 
@@ -122,4 +129,6 @@ export interface ShellHost {
   config(): BootConfig;
   assignCdrom(): boolean;
   program(name: string, args: string): TextProgram | null;
+  /** Starts Windows; false when it cannot load (the reason has been printed). */
+  startWindows?(args: string): boolean;
 }
