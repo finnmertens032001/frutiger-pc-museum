@@ -372,8 +372,9 @@ export class Basic {
   }
 
   private exprPow(): Val {
-    const a = this.primary();
-    if (this.eatOp('^')) return Math.pow(this.asNum(a), this.asNum(this.exprUnary()));
+    let a = this.primary();
+    // left to right: 2 ^ 3 ^ 2 is 64
+    while (this.eatOp('^')) a = Math.pow(this.asNum(a), this.eatOp('-') ? -this.asNum(this.primary()) : this.asNum(this.primary()));
     return a;
   }
 
