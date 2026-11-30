@@ -87,6 +87,8 @@ export class Frame {
   public iconY = -1;
   /** Set on a modal dialog: the window it blocks. */
   public owner: Frame | null = null;
+  /** The program file this window belongs to (PROGMAN.EXE, NOTEPAD.EXE...). */
+  public exe = '';
   public host!: FrameHost;
 
   constructor(
@@ -805,6 +807,17 @@ export class Desktop {
     return this.busy > 0;
   }
 
+  /** A program that has stopped responding: nothing else gets a turn until it is closed with Ctrl+Alt+Del. */
+  public hung: Frame | null = null;
+
+  /** Ends a program at once, without letting it ask about unsaved work. */
+  public kill(f: Frame): void {
+    if (this.hung === f) this.hung = null;
+    if (f === this.shellFrame) return;
+    this.host.remove(f);
+    this.invalidate();
+  }
+
   /** Finishes any pending program load at once (used when the PC is shown already running). */
   public skipBusy(): void {
     let guard = 0;
@@ -1032,11 +1045,20 @@ export class Desktop {
     const leaf = found.slice(found.lastIndexOf('\\') + 1);
     const ext = leaf.split('.')[1] ?? '';
     const def = this.apps[leaf];
+    // every program takes memory and system resources; when they run out nothing more starts
+    if (def && leaf !== 'TASKMAN.EXE' && (this.freeResources() < 12 || this.freeMemKb() < 420)) {
+      if (!opts.quiet) msgBox(this, 'Application Execution Error', 'Insufficient memory to run this application.\n\nQuit one or more Windows applications and then try again.', 'stop', ['OK']);
+      return false;
+    }
     const open = () => {
       if (!def) return;
       const before = new Set(this.host.frames);
       const f = def.create(this, args);
-      if (!f) return;
+      if (!f) {
+        for (const d of this.host.frames.filter((x) => !before.has(x) && x.task)) d.exe = leaf;
+        return;
+      }
+      f.exe = leaf;
       this.host.add(f);
       // a message the program showed while starting (file not found...) belongs in front of its window
       for (const d of this.host.frames.filter((x) => x.dialog && !before.has(x) && x !== f)) {
@@ -1421,6 +1443,10 @@ export class Desktop {
     this.dirty = true;
     if (moved && this.wake()) return;
     if (this.busy > 0) return;
+    if (this.hung) {
+      this.cursor = 'wait';
+      return;
+    }
     if (this.btnDown) this.tap?.mouse('move', x, y, 0);
     if (this.capture) {
       this.capture.move(x, y);
@@ -1441,6 +1467,10 @@ export class Desktop {
     this.dirty = true;
     if (this.wake()) return;
     if (this.busy > 0) return;
+    if (this.hung) {
+      this.playSound('SystemDefault');
+      return;
+    }
     if (this.lock && !inRect(this.lock.rect(), x, y)) return;
     if (this.kb) {
       this.endKeyboardDrag(true);
@@ -1501,7 +1531,7 @@ export class Desktop {
     this.mods = { shift: !!e.shiftKey || e.key === 'Shift', ctrl: !!e.ctrlKey || e.key === 'Control' };
     if (MODIFIER_KEYS.has(e.key)) return;
     if (this.wake()) return;
-    if (this.busy > 0) return;
+    if (this.busy > 0 || this.hung) return;
     if (this.lock) {
       this.lock.content.onKey?.(e);
       return;
