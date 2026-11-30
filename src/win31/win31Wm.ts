@@ -718,6 +718,8 @@ export class Desktop {
   /** Text on the Clipboard (Cut, Copy and Paste share it between programs). */
   /** Work that goes on whichever window is in front (the print queue). */
   public backgroundTick: ((dt: number) => void) | null = null;
+  /** Takes over the whole screen until a key or the mouse button is pressed (Paintbrush's View Picture). */
+  public fullScreen: ((g: Gfx) => void) | null = null;
   public clipboard = '';
   /** A picture on the Clipboard (cut or copied in Paintbrush); text and picture replace each other. */
   public clipPicture: Bitmap | null = null;
@@ -839,6 +841,11 @@ export class Desktop {
   /** Any key or mouse movement ends the screen saver; returns true when the input was used up doing so. */
   private wake(): boolean {
     this.idle = 0;
+    if (this.fullScreen) {
+      this.fullScreen = null;
+      this.dirty = true;
+      return true;
+    }
     if (!this.saver) return false;
     if (this.saver.age < 0.3) return true;
     this.saver = null;
@@ -1037,6 +1044,10 @@ export class Desktop {
   public draw(g: Gfx): void {
     if (this.saver) {
       this.saver.draw(g);
+      return;
+    }
+    if (this.fullScreen) {
+      this.fullScreen(g);
       return;
     }
     if (this.lock) {
