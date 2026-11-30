@@ -688,7 +688,7 @@ export interface WinSys {
   /** Sets the PC's clock (Date/Time in Control Panel). */
   setNow(d: Date): void;
   now(): Date;
-  sound(kind: Win31Sound): void;
+  sound(kind: Win31Sound, arg?: string): void;
   changed(): void;
   slow(): number;
   /** Directories on the DOS PATH. */

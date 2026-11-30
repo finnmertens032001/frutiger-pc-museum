@@ -94,7 +94,14 @@ export type Win31Sound =
   | 'switch'
   | 'floppy_insert'
   | 'floppy_eject'
-  | 'degauss';
+  | 'degauss'
+  /** Modem sounds; dialling takes the number as its argument. */
+  | 'modem_dial'
+  | 'modem_pulse'
+  | 'modem_connect'
+  | 'modem_hangup'
+  /** A note: the argument is 'frequency,seconds'. */
+  | 'note';
 
 /** A full-screen text-mode program (EDIT, SCANDISK, DEFRAG, FDISK). */
 export interface TextProgram {
