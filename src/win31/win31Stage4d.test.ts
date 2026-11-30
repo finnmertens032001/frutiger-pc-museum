@@ -138,7 +138,7 @@ describe('program information files', () => {
     expect(ui.exec('VER.PIF', { quiet: true })).toBe(true);
     run(e, 3);
     const box = (e as unknown as { box: { screen: { getText(): string } } | null }).box;
-    expect(box?.screen.getText()).toContain('File  Search  Help');
+    expect(box?.screen.getText()).toContain('File  Edit  Search  Options  Help');
   });
 
   test('a damaged PIF is refused', () => {
