@@ -300,6 +300,7 @@ describe('Control Panel', () => {
     expect(ui.look.wallpaper).toBe('redbrick.bmp');
     expect(ui.look.tile).toBe(true);
     expect(ui.profile('WIN.INI', 'Desktop', 'Wallpaper', '')).toBe('redbrick.bmp');
+    e.onMouseMove(200, 200); // the last time the mouse moved
     expect(ui.saver).toBeNull();
     run(e, 58);
     expect(ui.saver).toBeNull();
