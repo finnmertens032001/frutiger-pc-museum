@@ -1,0 +1,17 @@
+[
+  {"capability": "code", "source": "github:finnmertens032001/Frutiger-PC-Museum (Vite + React 19 + three.js single-page app)", "outcome": "migrate", "status": "in_progress", "next_action": "Copy modules into src/, mount at / as a client-only page"},
+  {"capability": "routes", "source": "single page; ?machine=mac|win95|imac|imacg4 and ?autostart=1 query params", "outcome": "migrate", "status": "in_progress", "next_action": "Preserve query params on /"},
+  {"capability": "assets", "source": "public/assets/aistudio (2 files referenced by code, 28 unreferenced reference photos)", "outcome": "migrate referenced files; unreferenced photos not copied", "status": "in_progress", "next_action": "Copy the 2 logo textures same-origin"},
+  {"capability": "schema", "source": "none detected", "outcome": "not applicable", "status": "verified", "next_action": ""},
+  {"capability": "records", "source": "none; app state is per-visitor browser localStorage (virtual file systems, settings)", "outcome": "preserve localStorage keys unchanged", "status": "in_progress", "next_action": ""},
+  {"capability": "auth identities", "source": "none detected", "outcome": "not applicable", "status": "verified", "next_action": ""},
+  {"capability": "authorization", "source": "none detected", "outcome": "not applicable", "status": "verified", "next_action": ""},
+  {"capability": "uploaded file bytes", "source": "none detected", "outcome": "not applicable", "status": "verified", "next_action": ""},
+  {"capability": "external providers", "source": "@google/genai, express, dotenv, motion listed in package.json but never imported", "outcome": "drop unused dependencies", "status": "verified", "next_action": ""},
+  {"capability": "public endpoints, callbacks, webhooks", "source": "none detected", "outcome": "not applicable", "status": "verified", "next_action": ""},
+  {"capability": "schedules", "source": "none detected", "outcome": "not applicable", "status": "verified", "next_action": ""},
+  {"capability": "secrets", "source": "none used (DISABLE_HMR is AI Studio dev tooling)", "outcome": "not applicable", "status": "verified", "next_action": ""},
+  {"capability": "tests", "source": "5 node:test files beside modules", "outcome": "port to vitest", "status": "in_progress", "next_action": "Run bunx vitest run"},
+  {"capability": "cutover", "source": "no published site (no GitHub Pages, no homepage)", "outcome": "not applicable", "status": "verified", "next_action": ""},
+  {"capability": "verification", "source": "", "outcome": "build, tests, browser check", "status": "pending", "next_action": ""}
+]
