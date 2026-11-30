@@ -64,7 +64,6 @@ export class QBasicProgram extends EditProgram {
   private inImmediate = false;
   private immediate = '';
   private stepping = false;
-  private skipBreak = -1;
   private welcome = true;
 
   constructor(
@@ -183,13 +182,13 @@ export class QBasicProgram extends EditProgram {
   }
 
   /** Runs the program in the window from its first line. */
-  public start(source = this.lines.join('\n')): void {
+  public start(source = this.lines.join('\n'), stepFirst = false): void {
     this.output = new TextScreen();
     this.output.cursorVisible = true;
     this.pending = null;
     this.basic = null;
     this.native = null;
-    this.stepping = false;
+    this.stepping = stepFirst;
     const first = (this.lines[0] ?? '').trim();
     if (source === this.lines.join('\n') && (first === GORILLA_MARK || first === NIBBLES_MARK)) {
       const tone = (f: number, sec: number, delay: number) => this.qio.tone(f, sec, delay);
@@ -203,13 +202,7 @@ export class QBasicProgram extends EditProgram {
       this.fault(e);
       return;
     }
-    this.basic.breakAt = (line, firstLine) => {
-      if (this.skipBreak === line) {
-        this.skipBreak = -1;
-        return false;
-      }
-      return (this.stepping && !firstLine) || this.breakpoints.has(line);
-    };
+    this.basic.breakAt = (line) => this.stepping || this.breakpoints.has(line);
     this.it = this.basic.run();
     this.mode = 'run';
     this.advance();
@@ -219,7 +212,6 @@ export class QBasicProgram extends EditProgram {
   public resume(): void {
     if (this.basic && !this.basic.ended && this.pending?.kind === 'break') {
       this.stepping = false;
-      this.skipBreak = this.basic.nextLine;
       this.pending = null;
       this.mode = 'run';
       this.advance();
@@ -230,21 +222,10 @@ export class QBasicProgram extends EditProgram {
   public step(): void {
     if (this.basic && !this.basic.ended && this.pending?.kind === 'break') {
       this.stepping = true;
-      this.skipBreak = this.basic.nextLine;
       this.pending = null;
-      this.advance(1);
-    } else {
-      this.start();
-      if (this.basic) {
-        // stop before the first line
-        this.stepping = true;
-        this.pending = { kind: 'break' };
-        this.mode = 'edit';
-        this.row = Math.max(0, this.basic.nextLine);
-        this.col = 0;
-        this.scrollIntoView();
-      }
-    }
+      this.mode = 'run';
+      this.advance();
+    } else this.start(undefined, true);
   }
 
   private fault(e: unknown): void {
@@ -299,7 +280,6 @@ export class QBasicProgram extends EditProgram {
   private finish(): void {
     this.it = null;
     const o = this.output;
-    o.pic = o.pic;
     o.fill(0, 24, 80, 1, ' ', 0x07);
     o.text(0, 24, 'Press any key to continue', 0x07);
     o.cursorVisible = false;

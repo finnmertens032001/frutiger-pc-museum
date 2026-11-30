@@ -129,8 +129,8 @@ export class Basic {
   /** The source line being run. */
   public line = 0;
   public ended = false;
-  /** Asked before each new source line (second argument: it is the first one); true pauses the program there. */
-  public breakAt: ((line: number, first: boolean) => boolean) | null = null;
+  /** Asked before each new source line; true pauses the program there. */
+  public breakAt: ((line: number) => boolean) | null = null;
   /** The line the program will run next. */
   public get nextLine(): number {
     return this.stmts[this.pc]?.line ?? -1;
@@ -620,7 +620,7 @@ export class Basic {
     while (this.pc < this.stmts.length) {
       const st = this.stmts[this.pc];
       if (st.line !== this.line || n === 0) {
-        if (this.breakAt?.(st.line, n === 0)) yield { kind: 'break' };
+        if (this.breakAt?.(st.line)) yield { kind: 'break' };
       }
       this.pc++;
       this.line = st.line;
