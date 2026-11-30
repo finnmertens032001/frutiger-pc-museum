@@ -35,3 +35,4 @@ use the editor.
 - Machine selection stays in component state seeded from `?machine=` and `?autostart=1`; do not split machines into routes. Why: the hall keeps one WebGL context alive across machines.
 - Texture images drawn onto a canvas live in public/ (same origin), not on a CDN. Why: cross-origin images taint the canvas and break the texture upload.
 - Module tests sit beside their module as `*.test.ts` and run with vitest (`bunx vitest run`).
+- tsconfig keeps `strict` but turns off noUncheckedIndexedAccess, noPropertyAccessFromIndexSignature and exactOptionalPropertyTypes. Why: the imported museum code (56k lines) was written without them; re-enabling needs ~1200 guards first.
