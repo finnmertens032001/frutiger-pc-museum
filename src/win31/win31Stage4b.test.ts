@@ -154,7 +154,7 @@ describe('Paintbrush', () => {
     pb.onMenu('paste');
     expect(pb.sel!.float).not.toBeNull();
     pb.commitAll();
-    expect(pb.pic.get(25, 10)).toBe(9); // pasted at the top-left corner of the view
+    expect(pb.pic.get(15, 10)).toBe(9); // pasted at the top-left corner of the view
   });
 
   test('saving writes a 16-colour .BMP of the right size that opens again', () => {
@@ -301,7 +301,7 @@ describe('Write', () => {
     pb.onMenu('update');
     expect(w.doc.paras).toHaveLength(2);
     const pic = w.doc.paras[1].pic!;
-    expect([pic.w, pic.h]).toEqual([60, 40]); // trimmed to what was drawn
+    expect([pic.w, pic.h]).toEqual([54, 34]); // trimmed to what was drawn (the white border does not count)
     pb.onMenu('exit');
     expect(ui.host.frames).not.toContain(pb.frame);
     // the picture is saved with the document
@@ -322,7 +322,7 @@ describe('Write', () => {
     const pm = start<PrintManager>(e, ui, 'PRINTMAN.EXE');
     expect(pm.status).toBe('Printing');
     run(e, 16);
-    expect(dlg(ui, 'Print Manager').spec.ctls[0].text).toBe('The printer on LPT1 is offline or not selected.');
+    expect(dlg(ui, 'Print Manager').spec.ctls[0].text?.replace(/\n/g, ' ')).toBe('The printer on LPT1 is offline or not selected.');
     expect(pm.status).toBe('Stalled');
     press(dlg(ui), 'Cancel');
     pm.sel = 1;

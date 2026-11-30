@@ -1023,9 +1023,15 @@ export class Desktop {
     const def = this.apps[leaf];
     const open = () => {
       if (!def) return;
+      const before = new Set(this.host.frames);
       const f = def.create(this, args);
       if (!f) return;
       this.host.add(f);
+      // a message the program showed while starting (file not found...) belongs in front of its window
+      for (const d of this.host.frames.filter((x) => x.dialog && !before.has(x) && x !== f)) {
+        d.owner = f;
+        this.host.activate(d);
+      }
       if (opts.min) this.host.minimize(f);
     };
     if (def) {
