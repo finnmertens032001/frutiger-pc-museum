@@ -41,3 +41,13 @@ export function previewImacG3(az: number, el: number, dist = 1.1, w = 640, h = 5
   renderer.dispose();
   return url;
 }
+
+/** The whole station (computer, keyboard, mouse, desk things) seen from further away. */
+export async function previewImacG3Station(az: number, el: number): Promise<string> {
+  const { buildImacG3Station } = await import('./imacG3Desk');
+  return previewImacG3(az, el, 1.9, 760, 560, (g, t) => {
+    g.clear();
+    const refs = buildImacG3Station(g, t, 1, true);
+    refs.firstPersonParts.forEach((p) => (p.visible = false));
+  });
+}
