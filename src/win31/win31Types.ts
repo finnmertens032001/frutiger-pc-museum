@@ -111,6 +111,8 @@ export interface TextProgram {
   tick(dt: number): void;
   onKey(e: KeyLike): void;
   draw(screen: TextScreen): void;
+  /** A command the shell runs once the program has left the screen (MS-DOS Shell starting a program). */
+  launch?: string;
 }
 
 export type ShellWait =

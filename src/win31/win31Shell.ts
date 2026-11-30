@@ -187,6 +187,10 @@ export class Shell {
       COMMAND: () =>
         this.say('\n\nMicrosoft(R) MS-DOS(R) Version 6.22\n             (C)Copyright Microsoft Corp 1981-1994.\n'),
       EDIT: (a) => this.cmdProgram('EDIT', a),
+      QBASIC: (a) => this.cmdProgram('QBASIC', a),
+      MSD: (a) => this.cmdProgram('MSD', a),
+      MSAV: (a) => this.cmdProgram('MSAV', a),
+      DOSSHELL: (a) => this.cmdProgram('DOSSHELL', a),
       SCANDISK: (a) => this.cmdProgram('SCANDISK', a),
       DEFRAG: (a) => this.cmdProgram('DEFRAG', a),
       FDISK: (a) => this.cmdProgram('FDISK', a),
@@ -280,6 +284,7 @@ export class Shell {
     const w = this.wait;
     if (w?.kind !== 'program') return;
     if (w.program.done) {
+      this.screen.pic = null;
       this.screen.clear(0x07);
       this.screen.cursorVisible = true;
       this.advance('');
@@ -1226,7 +1231,9 @@ export class Shell {
 
   private *cmdProgram(name: string, args: string): Proc {
     const p = this.host.program(name, args);
-    if (p) yield { kind: 'program', program: p };
+    if (!p) return;
+    yield { kind: 'program', program: p };
+    if (p.launch) yield* this.execLine(p.launch);
   }
 
   private *cmdAttrib(args: string): Proc {
@@ -1294,7 +1301,7 @@ export class Shell {
     yield* this.emit(lines.filter((l, i) => l !== '' || i !== 1));
   }
 
-  private memRows() {
+  public memRows() {
     const cfg = this.host.config();
     const high = cfg.umb && cfg.emm386;
     const sizes: Record<string, number> = { SMARTDRV: 29, MSCDEX: 28, MOUSE: 17, DOSKEY: 4 };

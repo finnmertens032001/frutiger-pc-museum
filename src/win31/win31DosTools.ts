@@ -72,7 +72,7 @@ export class MsdProgram implements TextProgram {
       case 'P':
         return 'American Megatrends\n486DX';
       case 'M':
-        return `640K, ${f.cfg.himem ? 7424 : 7424}K Ext\n${f.cfg.emm386 ? '1024K EMS, ' : ''}${f.cfg.himem ? `${f.mem.xmsTotal}K XMS` : ''}`;
+        return `640K, 7168K Ext\n${f.cfg.emm386 ? '1024K EMS, ' : ''}${f.cfg.himem ? `${f.mem.xmsTotal}K XMS` : ''}`;
       case 'V':
         return 'VGA, Cirrus\nLogic';
       case 'N':
@@ -126,7 +126,7 @@ export class MsdProgram implements TextProgram {
           `      Available: ${640 - f.mem.convUsed}K`,
           '',
           'Extended Memory',
-          '          Total: 7424K',
+          '          Total: 7168K',
           '',
           ...(f.cfg.himem ? ['XMS Information', '    XMS Version: 3.00', ` Driver Version: 3.10`, `   A20 Line: Enabled`, `  Free XMS: ${f.mem.xmsTotal - f.mem.xmsUsed}K`] : ['No XMS driver installed']),
         ];
