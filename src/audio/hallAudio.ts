@@ -23,6 +23,8 @@ class HallAudioEngine {
   private activeLean: StationId | null = null;
 
   private fanGains = new Map<StationId, GainNode>();
+  private listener = { x: 0, z: 12, yaw: 0 };
+  private poweredOff = new Set<StationId>();
   private fanPanners = new Map<StationId, StereoPannerNode>();
 
   private ensureContext(): AudioContext | null {
@@ -176,6 +178,7 @@ class HallAudioEngine {
 
   public updateListenerSpatial(px: number, pz: number, yaw: number, activeLean: StationId | null): void {
     this.activeLean = activeLean;
+    this.listener = { x: px, z: pz, yaw };
     if (!this.ctx) return;
 
     const rightX = Math.cos(yaw);
@@ -201,7 +204,7 @@ class HallAudioEngine {
       const dist = Math.hypot(dx, dz);
       const prox = Math.max(0, 1 - dist / 9.5);
       const focusBoost = activeLean === st.id ? 0.035 : activeLean ? 0.002 : 0.022 * prox * prox;
-      g.gain.setTargetAtTime(focusBoost, this.ctx.currentTime, 0.1);
+      g.gain.setTargetAtTime(this.poweredOff.has(st.id) ? 0 : focusBoost, this.ctx.currentTime, 0.1);
 
       const p = this.fanPanners.get(st.id);
       if (p && dist > 0.05) {
@@ -281,6 +284,45 @@ class HallAudioEngine {
     g.connect(this.masterGain);
     osc.start(t);
     osc.stop(t + 0.18);
+  }
+
+  /** A machine that is switched off stops humming. */
+  public setStationPowered(id: StationId, on: boolean): void {
+    if (on) this.poweredOff.delete(id);
+    else this.poweredOff.add(id);
+  }
+
+  /**
+   * Plays a one-shot sound from a station's place in the hall: panned and faded by distance
+   * while walking, full volume when leaned in to that station.
+   */
+  public playAt(
+    id: StationId,
+    build: (ctx: AudioContext, out: AudioNode, t: number, noise: AudioBuffer) => void
+  ): void {
+    if (this.muted) return;
+    const ctx = this.ensureContext();
+    const st = HALL_STATIONS.find((s) => s.id === id);
+    if (!ctx || !this.masterGain || !this.noiseBuf || !st) return;
+    const dx = st.position[0] - this.listener.x;
+    const dz = st.position[2] - this.listener.z;
+    const dist = Math.hypot(dx, dz);
+    const prox = Math.max(0, 1 - dist / 9);
+    const level = this.activeLean === id ? 1 : this.activeLean ? 0.06 : 0.5 * prox * prox;
+    if (level < 0.004) return;
+    const g = ctx.createGain();
+    g.gain.value = level;
+    if (ctx.createStereoPanner && this.activeLean !== id && dist > 0.05) {
+      const p = ctx.createStereoPanner();
+      const rightX = Math.cos(this.listener.yaw);
+      const rightZ = -Math.sin(this.listener.yaw);
+      p.pan.value = Math.max(-0.9, Math.min(0.9, (dx * rightX + dz * rightZ) / dist));
+      g.connect(p);
+      p.connect(this.masterGain);
+    } else {
+      g.connect(this.masterGain);
+    }
+    build(ctx, g, ctx.currentTime, this.noiseBuf);
   }
 
   public playDosBeep(): void {

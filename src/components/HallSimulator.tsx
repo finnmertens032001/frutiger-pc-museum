@@ -33,6 +33,7 @@ const INITIAL_HUD: HallHudState = {
   crouching: false,
   stationBootPhase: '',
   stationHint: '',
+  stationPanel: [],
 };
 
 export function HallSimulator({ autostart }: HallSimulatorProps) {
@@ -289,11 +290,39 @@ export function HallSimulator({ autostart }: HallSimulatorProps) {
                 onClick={() => ctrlRef.current?.resetActiveStation()}
                 className="rounded-full bg-rose-100 px-3.5 py-1 text-xs font-bold text-rose-800 hover:bg-rose-200"
               >
-                Reset PC
+                {hud.activeStation.id === 'win31' ? 'Reset this computer' : 'Reset PC'}
               </button>
               <span className="hidden px-2 text-[11px] font-medium text-slate-600 xl:inline">
                 {hud.stationHint}
               </span>
+            </div>
+          )}
+
+          {/* Hardware panel for machines that expose switches (power, turbo, floppy, sound) */}
+          {hud.activeStation && hud.stationPanel.length > 0 && (
+            <div
+              data-testid="hardware-panel"
+              className="pointer-events-auto fixed top-16 right-4 w-56 rounded-2xl border-2 border-white bg-[rgba(248,252,255,0.94)] p-3 shadow-[0_8px_24px_rgba(14,116,144,0.28)]"
+            >
+              <p className="mb-2 text-[11px] font-extrabold tracking-wide text-sky-900">HARDWARE</p>
+              <div className="flex flex-col gap-1.5">
+                {hud.stationPanel.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    tabIndex={-1}
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      ctrlRef.current?.stationPanelAction(item.id);
+                    }}
+                    className="flex items-center justify-between gap-2 rounded-xl bg-sky-100 px-3 py-1.5 text-left text-[11px] font-bold text-sky-900 hover:bg-sky-200"
+                  >
+                    <span>{item.label}</span>
+                    <span className="text-right font-semibold text-lime-800">{item.value}</span>
+                  </button>
+                ))}
+              </div>
+              <p className="mt-2 text-[10px] font-semibold text-slate-600">{hud.stationBootPhase}</p>
             </div>
           )}
 
@@ -316,7 +345,7 @@ export function HallSimulator({ autostart }: HallSimulatorProps) {
                       : 'bg-sky-100 text-sky-900 hover:bg-sky-200'
                   }`}
                 >
-                  {s.year} {s.name.split(' ')[0]}
+                  {s.quickLabel ?? `${s.year} ${s.name.split(' ')[0]}`}
                 </button>
               ))}
             </div>

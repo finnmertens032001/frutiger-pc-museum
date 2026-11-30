@@ -718,20 +718,33 @@ export function createStationPlaqueTexture(station: StationMeta, maxAniso: numbe
   ctx.lineWidth = 2.5;
   ctx.stroke();
 
-  // Machine Title & Year
-  ctx.fillStyle = isApple ? '#274608' : '#083358';
-  ctx.font = 'bold 28px system-ui, sans-serif';
-  ctx.fillText(`${station.name} (${station.year})`, 82, 56, 404);
+  if (station.plaqueTitle) {
+    // Compact layout: full heading, specs, and a two-line museum note
+    ctx.fillStyle = isApple ? '#274608' : '#083358';
+    ctx.font = 'bold 19px system-ui, sans-serif';
+    ctx.fillText(station.plaqueTitle, 82, 48, 404);
+    ctx.fillStyle = isApple ? '#4d7c0f' : '#0284c7';
+    ctx.font = 'bold 15px system-ui, sans-serif';
+    ctx.fillText(station.specs, 82, 70, 404);
+    ctx.fillStyle = '#334155';
+    ctx.font = 'italic 600 14px system-ui, sans-serif';
+    (station.plaqueNote ?? []).forEach((line, i) => ctx.fillText(line, 32, 100 + i * 19, 448));
+  } else {
+    // Machine Title & Year
+    ctx.fillStyle = isApple ? '#274608' : '#083358';
+    ctx.font = 'bold 28px system-ui, sans-serif';
+    ctx.fillText(`${station.name} (${station.year})`, 82, 56, 404);
 
-  // OS Label
-  ctx.fillStyle = isApple ? '#4d7c0f' : '#0284c7';
-  ctx.font = 'bold 19px system-ui, sans-serif';
-  ctx.fillText(station.osLabel, 82, 82, 404);
+    // OS Label
+    ctx.fillStyle = isApple ? '#4d7c0f' : '#0284c7';
+    ctx.font = 'bold 19px system-ui, sans-serif';
+    ctx.fillText(station.osLabel, 82, 82, 404);
 
-  // Hardware specs
-  ctx.fillStyle = '#334155';
-  ctx.font = '600 17px system-ui, sans-serif';
-  ctx.fillText(station.specs, 32, 118, 448);
+    // Hardware specs
+    ctx.fillStyle = '#334155';
+    ctx.font = '600 17px system-ui, sans-serif';
+    ctx.fillText(station.specs, 32, 118, 448);
+  }
 
   // Bottom [E] pill badge
   const pillGrad = ctx.createLinearGradient(0, 134, 0, 166);

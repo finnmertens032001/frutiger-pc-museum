@@ -451,6 +451,7 @@ export function buildHallDecor(
     imac_g3: 1.66,
     imac_g4: 1.76,
     dos_pc: 1.72,
+    win31: 1.78,
     win95: 1.80,
   };
   HALL_STATIONS.forEach((st, idx) => {

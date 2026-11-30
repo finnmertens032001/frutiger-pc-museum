@@ -342,6 +342,7 @@ export const GUIDED_TOUR_WAYPOINTS: TourWaypoint[] = [
   { x: -1.3, z: 4.2, lookX: -3.4, lookY: 1.05, lookZ: 4.2, label: '2000 iMac G3 Ruby — Mac OS X Panther' },
   { x: -1.3, z: 0.8, lookX: -3.4, lookY: 1.05, lookZ: 0.8, label: '2002 iMac G4 Lamp — Mac OS X Puma' },
   { x: 1.3, z: 2.2, lookX: 3.4, lookY: 1.05, lookZ: 2.2, label: '1995 GoldStar 486 — Windows 95' },
+  { x: 1.3, z: 4.2, lookX: 3.4, lookY: 1.05, lookZ: 4.2, label: '1994 486 DX2-66 — MS-DOS 6.22 and Windows 3.1' },
   { x: 1.3, z: 6.2, lookX: 3.4, lookY: 1.05, lookZ: 6.2, label: '1991 386DX PC — MS-DOS 6.22' },
   { x: -0.2, z: -8.6, lookX: -2.2, lookY: 1.1, lookZ: -13.2, label: 'Frutiger Aero Lounge & MSN Sculptures' },
   { x: 2.2, z: -9.5, lookX: 6.8, lookY: 1.8, lookZ: -11.5, label: 'Reef Aquariums & Eco-Vista' },
