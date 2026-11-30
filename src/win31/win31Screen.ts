@@ -1,3 +1,5 @@
+import type { Pic } from './win31Bitmap';
+
 export const TEXT_COLS = 80;
 export const TEXT_ROWS = 25;
 
@@ -10,6 +12,8 @@ export class TextScreen {
   public attr = 0x07;
   public cursorVisible = true;
   public dirty = true;
+  /** Graphics mode: a picture of palette indexes shown behind the text (its size is the mode's resolution). */
+  public pic: Pic | null = null;
 
   public clear(attr = 0x07): void {
     this.chars.fill(32);

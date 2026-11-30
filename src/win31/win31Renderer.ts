@@ -1,5 +1,5 @@
 import { WIN31_BORDER_X, WIN31_BORDER_Y, WIN31_GFX_BORDER, type Win31Engine } from './win31Engine';
-import { Bitmap, colorRgb, CURSORS, FONT_H, FontId, Gfx, nearestPalette, setTextMeasurer, WIN_PALETTE } from './win31Gfx';
+import { AnyFont, Bitmap, colorRgb, CURSORS, Face, FONT_H, FontId, Gfx, nearestPalette, parseFace, Raster, setTextMeasurer, setTextRasterizer, WIN_PALETTE } from './win31Gfx';
 import { getIcon, ICON_TRANSPARENT } from './win31Icons';
 import { TEXT_COLS, TEXT_ROWS } from './win31Screen';
 import { drawSplash } from './win31Splash';
@@ -128,6 +128,31 @@ function glyph(code: number, fg: number): HTMLCanvasElement {
   return c;
 }
 
+let picCanvas: HTMLCanvasElement | null = null;
+const VGA_RGB = VGA_COLORS.map((c) => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)]);
+
+/** A graphics mode (QBasic's SCREEN 9, 12, 13...): the picture fills the tube whatever its resolution. */
+function drawPic(ctx: CanvasRenderingContext2D, pic: { w: number; h: number; px: Uint8Array }): void {
+  if (!picCanvas) picCanvas = document.createElement('canvas');
+  if (picCanvas.width !== pic.w || picCanvas.height !== pic.h) {
+    picCanvas.width = pic.w;
+    picCanvas.height = pic.h;
+  }
+  const g = picCanvas.getContext('2d');
+  if (!g) return;
+  const img = g.createImageData(pic.w, pic.h);
+  const data = img.data;
+  for (let i = 0; i < pic.px.length; i++) {
+    const c = VGA_RGB[pic.px[i] & 15];
+    data[i * 4] = c[0];
+    data[i * 4 + 1] = c[1];
+    data[i * 4 + 2] = c[2];
+    data[i * 4 + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  ctx.drawImage(picCanvas, 0, 0, TEXT_COLS * CELL_W, TEXT_ROWS * CELL_H);
+}
+
 /** Paints the 80x25 text screen (720x400, 9x16 cells, inside the overscan border) onto the monitor's canvas. */
 export function renderWin31Screen(ctx: CanvasRenderingContext2D, engine: Win31Engine): void {
   const w = engine.screenWidth;
@@ -144,13 +169,14 @@ export function renderWin31Screen(ctx: CanvasRenderingContext2D, engine: Win31En
   const s = engine.activeScreen;
   ctx.save();
   ctx.translate(WIN31_BORDER_X, WIN31_BORDER_Y);
+  if (s.pic) drawPic(ctx, s.pic);
   for (let y = 0; y < TEXT_ROWS; y++) {
     let runStart = 0;
     let runBg = -1;
     for (let x = 0; x <= TEXT_COLS; x++) {
       const bg = x < TEXT_COLS ? (s.attrs[y * TEXT_COLS + x] ?? 0) >> 4 : -2;
       if (bg !== runBg) {
-        if (runBg > 0) {
+        if (runBg > 0 && !s.pic) {
           ctx.fillStyle = VGA_COLORS[runBg] ?? '#000000';
           ctx.fillRect(runStart * CELL_W, y * CELL_H, (x - runStart) * CELL_W, CELL_H);
         }
@@ -184,22 +210,47 @@ const FONT_CSS: Record<FontId, { css: string; base: number; cut: number }> = {
   mono: { css: '13px "Liberation Mono", "Courier New", Courier, monospace', base: 11, cut: 90 },
 };
 
+const SANS = '"Liberation Sans", Arial, Helvetica, sans-serif';
+const FAMILY_CSS: Record<string, string> = {
+  'Courier New': '"Liberation Mono", "Courier New", Courier, monospace',
+  'Times New Roman': '"Liberation Serif", "Times New Roman", Times, serif',
+  'MS Serif': '"Liberation Serif", "Times New Roman", Times, serif',
+};
+type FontInfo = { css: string; base: number; cut: number; h: number; pad: number };
+const fontInfos = new Map<string, FontInfo>();
+
+/** How a font is drawn: the built-in faces, or a family, size and style a document asks for. */
+function fontInfo(font: AnyFont): FontInfo {
+  let f = fontInfos.get(font);
+  if (!f) {
+    if (font[0] === '@') {
+      const p = parseFace(font as Face);
+      const bold = p.bold || p.family === 'System';
+      f = { css: `${p.italic ? 'italic ' : ''}${bold ? 'bold ' : ''}${p.px}px ${FAMILY_CSS[p.family] ?? SANS}`, base: Math.round(p.px * 0.93), cut: 95, h: Math.round(p.px * 1.2), pad: p.italic ? Math.ceil(p.px / 4) : 0 };
+    } else {
+      f = { ...FONT_CSS[font as FontId], h: FONT_H[font as FontId], pad: 0 };
+    }
+    fontInfos.set(font, f);
+  }
+  return f;
+}
+
 let measureCtx: CanvasRenderingContext2D | null = null;
 const advances = new Map<string, number>();
 
-function advance(font: FontId, ch: string): number {
+function advance(font: AnyFont, ch: string): number {
   const key = font + ch;
   let a = advances.get(key);
   if (a === undefined) {
     if (!measureCtx) measureCtx = document.createElement('canvas').getContext('2d')!;
-    measureCtx.font = FONT_CSS[font].css;
+    measureCtx.font = fontInfo(font).css;
     a = Math.max(1, Math.round(measureCtx.measureText(ch).width));
     advances.set(key, a);
   }
   return a;
 }
 
-function measure(str: string, font: FontId): number {
+function measure(str: string, font: AnyFont): number {
   let n = 0;
   for (const ch of str) n += advance(font, ch);
   return n;
@@ -208,16 +259,16 @@ function measure(str: string, font: FontId): number {
 const winGlyphs = new Map<string, HTMLCanvasElement | null>();
 
 /** One letter as a hard-edged bitmap in a palette colour (no smoothing), or null for a blank. */
-function winGlyph(font: FontId, ch: string, color: number): HTMLCanvasElement | null {
-  const key = `${font}${color}${ch}`;
+function winGlyph(font: AnyFont, ch: string, color: number): HTMLCanvasElement | null {
+  const key = `${font}|${color}${ch}`;
   const hit = winGlyphs.get(key);
   if (hit !== undefined) return hit;
   let out: HTMLCanvasElement | null = null;
   if (ch.trim()) {
-    const f = FONT_CSS[font];
+    const f = fontInfo(font);
     const c = document.createElement('canvas');
-    c.width = advance(font, ch) + 2;
-    c.height = FONT_H[font];
+    c.width = advance(font, ch) + 2 + f.pad;
+    c.height = f.h;
     const g = c.getContext('2d', { willReadFrequently: true })!;
     g.font = f.css;
     g.textBaseline = 'alphabetic';
@@ -238,6 +289,26 @@ function winGlyph(font: FontId, ch: string, color: number): HTMLCanvasElement | 
   }
   winGlyphs.set(key, out);
   return out;
+}
+
+/** A line of text as a one-bit picture (Paintbrush paints letters into its bitmap with this). */
+function rasterize(str: string, font: AnyFont): Raster {
+  const f = fontInfo(font);
+  const w = Math.max(1, measure(str, font) + f.pad + 2);
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = f.h;
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  let x = 0;
+  for (const ch of str) {
+    const gl = winGlyph(font, ch, 0);
+    if (gl) g.drawImage(gl, x, 0);
+    x += advance(font, ch);
+  }
+  const data = g.getImageData(0, 0, w, f.h).data;
+  const bits = new Uint8Array(w * f.h);
+  for (let i = 0; i < bits.length; i++) bits[i] = (data[i * 4 + 3] ?? 0) > 127 ? 1 : 0;
+  return { w, h: f.h, bits };
 }
 
 const iconCanvases = new Map<string, HTMLCanvasElement>();
@@ -340,7 +411,7 @@ class CanvasGfx implements Gfx {
     this.ctx.restore();
   }
 
-  text(x: number, y: number, str: string, c: number, font: FontId = 'sys'): void {
+  text(x: number, y: number, str: string, c: number, font: AnyFont = 'sys'): void {
     let px = Math.round(x);
     const py = Math.round(y);
     const ink = nearestPalette(c);
@@ -446,6 +517,7 @@ let measurerInstalled = false;
 function renderGraphics(ctx: CanvasRenderingContext2D, engine: Win31Engine): void {
   if (!measurerInstalled) {
     setTextMeasurer(measure);
+    setTextRasterizer(rasterize);
     measurerInstalled = true;
   }
   ctx.save();

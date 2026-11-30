@@ -35,7 +35,37 @@ function burst(d: Dest, filter: BiquadFilterType, freq: number, start: number, d
 }
 
 /** Synthesized mechanical and PC-speaker sounds of the 486, played from its place in the hall. */
-export function playWin31Sound(kind: Win31Sound): void {
+const DTMF: Record<string, [number, number]> = {
+  '1': [697, 1209], '2': [697, 1336], '3': [697, 1477], '4': [770, 1209], '5': [770, 1336], '6': [770, 1477],
+  '7': [852, 1209], '8': [852, 1336], '9': [852, 1477], '*': [941, 1209], '0': [941, 1336], '#': [941, 1477],
+};
+
+/** The modem's little speaker: dial tone, then the number as touch tones or as pulses. Returns when the dialling ends. */
+function dial(d: Dest, number: string, pulse: boolean): number {
+  tone(d, 'sine', 350, 0, 0.7, 0.03);
+  tone(d, 'sine', 440, 0, 0.7, 0.03);
+  let t = 0.8;
+  for (const ch of number) {
+    if (ch === ',' || ch === '-') {
+      t += ch === ',' ? 1 : 0.08;
+      continue;
+    }
+    const f = DTMF[ch];
+    if (!f) continue;
+    if (pulse) {
+      const n = ch === '0' ? 10 : Number(ch) || 1;
+      for (let i = 0; i < n; i++) burst(d, 'bandpass', 900, t + i * 0.1, 0.03, 0.7);
+      t += n * 0.1 + 0.5;
+    } else {
+      tone(d, 'sine', f[0], t, 0.09, 0.035);
+      tone(d, 'sine', f[1], t, 0.09, 0.035);
+      t += 0.14;
+    }
+  }
+  return t;
+}
+
+export function playWin31Sound(kind: Win31Sound, arg = ''): void {
   hallAudio.playAt('win31', (ctx, out, t, noise) => {
     const d: Dest = { ctx, out, t, noise };
     switch (kind) {
@@ -99,6 +129,49 @@ export function playWin31Sound(kind: Win31Sound): void {
       case 'floppy_eject':
         burst(d, 'bandpass', 1400, 0, 0.04, 0.9);
         tone(d, 'triangle', 320, 0.03, 0.09, 0.02, 520);
+        break;
+      case 'modem_dial':
+      case 'modem_pulse':
+        dial(d, arg, kind === 'modem_pulse');
+        break;
+      case 'modem_connect': {
+        // ringing at the far end, the answer tone, then the two modems negotiating
+        for (const s of [0.3, 2.3]) {
+          tone(d, 'sine', 440, s, 1.2, 0.025);
+          tone(d, 'sine', 480, s, 1.2, 0.025);
+        }
+        const a = 4;
+        tone(d, 'sine', 2100, a, 1.3, 0.04);
+        tone(d, 'sine', 1300, a + 1.4, 0.5, 0.035);
+        tone(d, 'sine', 2250, a + 1.9, 0.6, 0.035);
+        tone(d, 'sine', 1200, a + 2.5, 0.5, 0.03);
+        tone(d, 'sine', 2400, a + 2.5, 0.5, 0.03);
+        burst(d, 'bandpass', 1800, a + 3, 1.6, 0.5);
+        burst(d, 'bandpass', 2400, a + 3.2, 1.4, 0.35);
+        tone(d, 'sawtooth', 1800, a + 3, 1.6, 0.012, 1750);
+        break;
+      }
+      case 'modem_hangup':
+        burst(d, 'bandpass', 1200, 0, 0.05, 0.8);
+        break;
+      case 'note': {
+        // 'frequency,seconds,loudness,delay[,square]'
+        const parts = arg.split(',');
+        const [f, sec, gain, delay] = parts.map(Number);
+        // the PC speaker (QBasic's SOUND and PLAY) is a square wave; the sound card's notes are softer
+        if (f > 0) tone(d, parts[4] === 'square' ? 'square' : 'triangle', f, Math.max(0, delay || 0), Math.max(0.04, sec || 0.2), Math.max(0.005, Math.min(0.12, 0.05 * (gain || 1))));
+        break;
+      }
+      case 'cd_spin':
+        // the spindle winds up, hunts for a disc, and gives up
+        tone(d, 'triangle', 70, 0, 1.1, 0.025, 330);
+        burst(d, 'bandpass', 2600, 0.1, 1.5, 0.1);
+        for (let i = 0; i < 3; i++) burst(d, 'bandpass', 1300, 1.0 + i * 0.22, 0.03, 0.5);
+        tone(d, 'triangle', 330, 1.6, 0.9, 0.02, 60);
+        break;
+      case 'fdd_grind':
+        for (let i = 0; i < 4; i++) tone(d, 'sawtooth', 58 + (i % 2) * 6, i * 0.06, 0.055, 0.03);
+        burst(d, 'bandpass', 420, 0, 0.26, 0.35);
         break;
       case 'degauss':
         tone(d, 'sawtooth', 60, 0, 1.1, 0.06, 52);

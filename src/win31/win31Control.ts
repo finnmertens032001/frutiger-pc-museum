@@ -1256,7 +1256,7 @@ export class ControlPanel implements Content {
   public menus(): Menu[] {
     return [
       { label: '&Settings', items: [...APPLETS.map((a, i) => ({ label: a.title === '386 Enhanced' ? '&386 Enhanced...' : `&${a.title}...`, id: `open:${i}` })), { sep: true }, { label: 'E&xit', id: 'exit', key: 'Alt+F4' }] },
-      { label: '&Help', items: [{ label: '&Contents', grayed: true }, { label: '&Search for Help on...', grayed: true }, { sep: true }, { label: '&About Control Panel...', id: 'about' }] },
+      { label: '&Help', items: [{ label: '&Contents', id: 'help:CONTROL.HLP' }, { label: '&Search for Help on...', id: 'help:search:CONTROL.HLP' }, { sep: true }, { label: '&About Control Panel...', id: 'about' }] },
     ];
   }
 

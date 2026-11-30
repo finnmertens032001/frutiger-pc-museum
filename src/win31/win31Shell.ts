@@ -69,6 +69,7 @@ const HELP: Record<string, string> = {
   DIR: 'Displays a list of files and subdirectories in a directory.|DIR [drive:][path][filename] [/P] [/W] [/A] [/O[:]sortorder] [/S] [/B]',
   DOSKEY: 'Edits command lines, recalls MS-DOS commands.|DOSKEY [/HISTORY]',
   ECHO: 'Displays messages, or turns command-echoing on or off.|ECHO [ON | OFF]\n  ECHO [message]',
+  DOSSHELL: 'Starts MS-DOS Shell, a graphical interface to MS-DOS.|DOSSHELL',
   EDIT: 'Starts the MS-DOS Editor, which creates and changes ASCII files.|EDIT [[drive:][path]filename]',
   FDISK: 'Configures a hard disk for use with MS-DOS.|FDISK',
   FORMAT: 'Formats a disk for use with MS-DOS.|FORMAT drive: [/Q] [/S]',
@@ -79,11 +80,14 @@ const HELP: Record<string, string> = {
   LH: 'Loads a program into the upper memory area.|LH [drive:][path]filename [parameters]',
   MD: 'Creates a directory.|MD [drive:]path',
   MEM: 'Displays the amount of used and free memory in your system.|MEM [/C]',
+  MSAV: 'Scans your computer for known viruses.|MSAV [drive:]',
+  MSD: 'Provides detailed technical information about your computer.|MSD',
   MORE: 'Displays output one screen at a time.|MORE < [drive:][path]filename\n  command-name | MORE',
   MOVE: 'Moves files and renames files and directories.|MOVE [drive:][path]filename destination',
   PATH: 'Displays or sets a search path for executable files.|PATH [[drive:]path[;...]]',
   PAUSE: 'Suspends processing of a batch program.|PAUSE',
   PROMPT: 'Changes the MS-DOS command prompt.|PROMPT [text]',
+  QBASIC: 'Starts the MS-DOS QBasic programming environment.|QBASIC [/RUN] [[drive:][path]filename]',
   RD: 'Removes a directory.|RD [drive:]path',
   REM: 'Records comments (remarks) in batch files or CONFIG.SYS.|REM [comment]',
   REN: 'Renames a file or files.|REN [drive:][path]filename1 filename2',
@@ -187,6 +191,10 @@ export class Shell {
       COMMAND: () =>
         this.say('\n\nMicrosoft(R) MS-DOS(R) Version 6.22\n             (C)Copyright Microsoft Corp 1981-1994.\n'),
       EDIT: (a) => this.cmdProgram('EDIT', a),
+      QBASIC: (a) => this.cmdProgram('QBASIC', a),
+      MSD: (a) => this.cmdProgram('MSD', a),
+      MSAV: (a) => this.cmdProgram('MSAV', a),
+      DOSSHELL: (a) => this.cmdProgram('DOSSHELL', a),
       SCANDISK: (a) => this.cmdProgram('SCANDISK', a),
       DEFRAG: (a) => this.cmdProgram('DEFRAG', a),
       FDISK: (a) => this.cmdProgram('FDISK', a),
@@ -280,6 +288,7 @@ export class Shell {
     const w = this.wait;
     if (w?.kind !== 'program') return;
     if (w.program.done) {
+      this.screen.pic = null;
       this.screen.clear(0x07);
       this.screen.cursorVisible = true;
       this.advance('');
@@ -468,6 +477,10 @@ export class Shell {
         this.out('Invalid drive specification\n');
         return null;
       }
+      if (r.kind === 'cd') {
+        this.host.sound('cd_spin');
+        yield { kind: 'delay', sec: 1.8 };
+      }
       const what =
         r.kind === 'cd'
           ? `CDR101: Not ready reading drive ${drive}`
@@ -479,7 +492,7 @@ export class Shell {
       this.out(k.toUpperCase().slice(0, 1) + '\n');
       const u = k.toUpperCase();
       if (u === 'R') {
-        yield { kind: 'delay', sec: 0.6, disk: 'fdd' };
+        if (r.kind !== 'cd') yield { kind: 'delay', sec: 0.6, disk: 'fdd' };
         continue;
       }
       if (u === 'A' || u === 'F' || u === '') return null;
@@ -1226,7 +1239,9 @@ export class Shell {
 
   private *cmdProgram(name: string, args: string): Proc {
     const p = this.host.program(name, args);
-    if (p) yield { kind: 'program', program: p };
+    if (!p) return;
+    yield { kind: 'program', program: p };
+    if (p.launch) yield* this.execLine(p.launch);
   }
 
   private *cmdAttrib(args: string): Proc {
@@ -1294,7 +1309,7 @@ export class Shell {
     yield* this.emit(lines.filter((l, i) => l !== '' || i !== 1));
   }
 
-  private memRows() {
+  public memRows() {
     const cfg = this.host.config();
     const high = cfg.umb && cfg.emm386;
     const sizes: Record<string, number> = { SMARTDRV: 29, MSCDEX: 28, MOUSE: 17, DOSKEY: 4 };
@@ -1617,6 +1632,7 @@ export class Shell {
       if (!fast) {
         for (let p = 0; p <= 100; p += 4) {
           this.out(`\r${String(p).padStart(3)} percent completed.`);
+          if (kind === 'fdd') this.host.sound('fdd_grind');
           yield { kind: 'delay', sec: 0.26, disk: kind };
         }
       }

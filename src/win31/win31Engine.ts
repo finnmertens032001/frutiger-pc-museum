@@ -2,6 +2,7 @@ import { BiosSetup, CMOS_DEFAULTS, drawPost, drawSysConfig, POST_END } from './w
 import { EditProgram } from './win31Edit';
 import { DefragProgram, FdiskProgram, ScanDiskProgram } from './win31Programs';
 import { WIN_APPS } from './win31Apps';
+import { tickSpooler } from './win31Print';
 import { TextScreen } from './win31Screen';
 import { fmtDate, fmtTime, Proc, Shell } from './win31Shell';
 import {
@@ -19,7 +20,10 @@ import {
   Win31Settings,
   Win31Sound,
 } from './win31Types';
-import { createSeedC, createSeedFloppies, getDir, isBootable, mergeSeed, textSize, to83 } from './win31Vfs';
+import { createSeedC, createSeedFloppies, freeBytes, getDir, isBootable, mergeSeed, textSize, to83 } from './win31Vfs';
+import { DosShellProgram, MsavProgram, MsdProgram } from './win31DosTools';
+import { QBasicProgram } from './win31QBasic';
+import { faultMenu, gpf, hang, victim } from './win31Faults';
 import { Desktop, SCREEN_H, SCREEN_W, WinSys } from './win31Wm';
 
 export const WIN31_STORAGE_KEY = 'win31';
@@ -30,7 +34,7 @@ export const WIN31_TEXT_W = 720 + WIN31_BORDER_X * 2;
 export const WIN31_TEXT_H = 400 + WIN31_BORDER_Y * 2;
 /** Windows runs in 640x480 graphics; the canvas adds the overscan border around it. */
 export const WIN31_GFX_BORDER = 16;
-const SAVE_VERSION = 4;
+const SAVE_VERSION = 8;
 
 const BARE_CONFIG: BootConfig = {
   bootDrive: 'C',
@@ -88,6 +92,51 @@ export function parseConfigSys(
   return { cfg, messages };
 }
 
+export interface ConfigMenu {
+  items: Array<{ block: string; text: string }>;
+  /** Index of the choice Enter picks. */
+  def: number;
+}
+
+/** The startup menu a CONFIG.SYS defines with a [menu] block, or null. */
+export function configMenu(text: string): ConfigMenu | null {
+  let inMenu = false;
+  const items: ConfigMenu['items'] = [];
+  let defBlock = '';
+  for (const raw of text.split('\n')) {
+    const line = raw.trim();
+    const head = /^\[(.+)\]$/.exec(line);
+    if (head) {
+      inMenu = head[1].toLowerCase() === 'menu';
+      continue;
+    }
+    if (!inMenu) continue;
+    const item = /^menuitem\s*=\s*([^,\s]+)\s*(?:,\s*(.*))?$/i.exec(line);
+    if (item && items.length < 9) items.push({ block: item[1], text: item[2]?.trim() || item[1] });
+    const def = /^menudefault\s*=\s*([^,\s]+)/i.exec(line);
+    if (def) defBlock = def[1].toLowerCase();
+  }
+  if (!items.length) return null;
+  return { items, def: Math.max(0, items.findIndex((i) => i.block.toLowerCase() === defBlock)) };
+}
+
+/** CONFIG.SYS as the boot reads it once a menu choice is made: [common] blocks and the chosen block, line numbers kept. */
+export function configForChoice(text: string, block: string): string {
+  let keep = true;
+  return text
+    .split('\n')
+    .map((raw) => {
+      const head = /^\[(.+)\]$/.exec(raw.trim());
+      if (head) {
+        const name = head[1].toLowerCase();
+        keep = name === 'common' || name === block.toLowerCase();
+        return '';
+      }
+      return keep ? raw : '';
+    })
+    .join('\n');
+}
+
 function defaultStorage(): Storage | null {
   try {
     return typeof window !== 'undefined' && window.localStorage ? window.localStorage : null;
@@ -137,7 +186,7 @@ export class Win31Engine implements ShellHost, WinSys {
   public scrollLock = false;
   public hddLed = 0;
   public fddLed = 0;
-  public onSound?: (kind: Win31Sound) => void;
+  public onSound?: (kind: Win31Sound, arg?: string) => void;
 
   private t = 0;
   private blink = 0;
@@ -184,7 +233,83 @@ export class Win31Engine implements ShellHost, WinSys {
 
   /** The text screen on show: the boot-time one, or the MS-DOS prompt opened from Windows. */
   public get activeScreen(): TextScreen {
-    return this.box?.screen ?? this.screen;
+    return this.cad ? this.cadScreen : (this.box?.screen ?? this.screen);
+  }
+
+  // ---------------------------------------------------------------- Windows failures
+
+  /** The blue Ctrl+Alt+Del screen of Windows 3.1: 'hung' when a program has stopped responding, 'idle' when none has. */
+  public cad: 'hung' | 'idle' | null = null;
+  private cadScreen = new TextScreen();
+  private faultT = 0;
+
+  public get randomFaults(): boolean {
+    return this.settings.faults !== false;
+  }
+
+  public setRandomFaults(on: boolean): void {
+    this.settings.faults = on;
+    this.changed();
+  }
+
+  /** Ctrl+Alt+Del. In Windows the first press shows the blue screen and the second restarts the computer. */
+  public ctrlAltDel(): void {
+    if (this.bootPhase === 'off') return;
+    const d = this.desktop;
+    if (this.bootPhase !== 'windows' || this.winStage !== 'run' || !d || this.box || this.cad) {
+      this.cad = null;
+      this.restart(true);
+      return;
+    }
+    this.cad = d.hung ? 'hung' : 'idle';
+    const s = this.cadScreen;
+    s.clear(0x1f);
+    s.cursorVisible = false;
+    const name = d.hung ? d.hung.title : '';
+    s.fill(0, 4, 80, 1, ' ', 0x1f);
+    s.center(4, ` ${name || 'Windows'} `, 0x71);
+    const lines = d.hung
+      ? ['This Windows application has stopped responding to the system.', '', '*  Press ESC to cancel and return to Windows.', '*  Press ENTER to close this application that is not responding.', '   You will lose any unsaved information in this application.', '*  Press CTRL+ALT+DEL again to restart your computer. You will', '   lose any unsaved information in all applications.']
+      : ['Although you can use CTRL+ALT+DEL to quit an application that has', 'stopped responding to the system, there is no application in this', 'state.', '', 'To quit an application, use the application\u2019s quit or exit command,', 'or choose the Close command from the Control menu.', '', '*  Press any key to return to Windows.', '*  Press CTRL+ALT+DEL again to restart your computer. You will', '   lose any unsaved information in all applications.'];
+    lines.forEach((l, i) => s.text(8, 6 + i, l, 0x1f));
+    s.center(18, d.hung ? 'Press ENTER to close the application, ESC to cancel' : 'Press any key to continue _', 0x1f);
+    this.gfx = 'none';
+    this.blackout = 0.3;
+    this.dirty = true;
+  }
+
+  private cadKey(e: KeyLike): void {
+    const d = this.desktop;
+    const was = this.cad;
+    if (was === 'hung' && e.key !== 'Escape' && e.key !== 'Enter') return;
+    this.cad = null;
+    this.gfx = 'desktop';
+    this.blackout = 0.3;
+    if (d && was === 'hung' && e.key === 'Enter' && d.hung) d.kill(d.hung);
+    d?.invalidate();
+    this.dirty = true;
+  }
+
+  /** The service menu on the hardware panel: sets off failures on purpose. */
+  public openFaultMenu(): boolean {
+    const d = this.desktop;
+    if (this.bootPhase !== 'windows' || this.winStage !== 'run' || !d || this.box || this.cad || d.hung) return false;
+    faultMenu(d, () => this.rng(), this.randomFaults, (on) => this.setRandomFaults(on));
+    return true;
+  }
+
+  /** Now and then a running program fails by itself: rarely, and never in the first minutes. */
+  private rollFault(dt: number): void {
+    const d = this.desktop;
+    if (!d || !this.randomFaults) return;
+    this.faultT += dt;
+    if (this.faultT < 300) return;
+    this.faultT = 240;
+    const f = victim(d);
+    if (!f || f === d.shellFrame || d.isBusy || d.hung || d.host.active?.dialog) return;
+    const roll = this.rng();
+    if (roll < 0.03) gpf(d, () => this.rng(), f);
+    else if (roll < 0.04) hang(d, f);
   }
 
   // ---------------------------------------------------------------- persistence
@@ -288,12 +413,12 @@ export class Win31Engine implements ShellHost, WinSys {
     this.changed();
   }
 
-  public sound(kind: Win31Sound): void {
+  public sound(kind: Win31Sound, arg?: string): void {
     // without the Sound Blaster, Windows sounds come out of the PC speaker as a plain beep
     if (this.settings.sound !== 'sb16' && ['ding', 'chord', 'chimes', 'tada'].includes(kind)) kind = 'beep';
     if (kind === 'hdd_seek') this.hddLed = 0.18;
     if (kind === 'fdd_seek') this.fddLed = 0.4;
-    this.onSound?.(kind);
+    this.onSound?.(kind, arg);
   }
 
   public changed(): void {
@@ -314,6 +439,19 @@ export class Win31Engine implements ShellHost, WinSys {
     return true;
   }
 
+  /** Randomness for programs on this machine (tests replace it). */
+  public rng: () => number = Math.random;
+
+  /** True when a program file is in the current directory or on the PATH. */
+  private onPath(file: string): boolean {
+    const sh = this.box?.shell ?? this.shell;
+    const dirs = [{ drive: sh.drive, parts: sh.cwd[sh.drive] ?? [] }, ...(sh.env['PATH'] ?? '').split(';').filter((p) => p.trim()).map((p) => sh.parsePath(p.trim()))];
+    return dirs.some((d) => {
+      const v = this.volume(d.drive);
+      return v.status === 'ok' && !!v.vol && !!getDir(v.vol.root, d.parts)?.files[file];
+    });
+  }
+
   private resolveFile(raw: string) {
     const ref = this.shell.parsePath(raw);
     const v = this.volume(ref.drive);
@@ -323,34 +461,82 @@ export class Win31Engine implements ShellHost, WinSys {
   }
 
   public program(name: string, args: string): TextProgram | null {
+    const sh = this.box?.shell ?? this.shell;
+    const editIo = {
+      load: (path: string) => {
+        const r = this.resolveFile(path);
+        if (!r) return undefined;
+        this.sound(r.kind === 'fdd' ? 'fdd_seek' : 'hdd_seek');
+        return r.dir.files[r.name]?.content ?? null;
+      },
+      save: (path: string, content: string) => {
+        const r = this.resolveFile(path);
+        if (!r || r.dir.dirs[r.name]) return false;
+        const now = this.now();
+        r.dir.files[r.name] = { name: r.name, content, size: textSize(content), attr: 'A', date: fmtDate(now), time: fmtTime(now) };
+        this.sound(r.kind === 'fdd' ? 'fdd_seek' : 'hdd_seek');
+        this.changed();
+        return true;
+      },
+      beep: () => this.sound('beep'),
+    };
     if (name === 'EDIT') {
-      return new EditProgram(
+      // the Editor is a part of QBasic and cannot start without it
+      if (!this.onPath('QBASIC.EXE')) {
+        sh.out('Can not find file QBASIC.EXE\n');
+        return null;
+      }
+      return new EditProgram(editIo, args);
+    }
+    if (name === 'QBASIC') {
+      if (/\/EDITOR\b/i.test(args)) return new EditProgram(editIo, args.replace(/\/\w+/g, ''));
+      const qb = new QBasicProgram({ ...editIo, tone: (f, sec, delay) => this.sound('note', `${f.toFixed(1)},${sec.toFixed(3)},1,${delay.toFixed(3)},square`), rnd: () => this.rng(), now: () => this.now(), slow: () => this.slow() }, args);
+      if (/\/RUN\b/i.test(args) && qb.fileName) qb.start();
+      return qb;
+    }
+    if (name === 'MSD') {
+      const mem = sh.memRows();
+      const drives = ['A', 'B', 'C', 'D']
+        .map((letter) => ({ letter, v: this.volume(letter) }))
+        .filter((d) => d.v.status !== 'invalid')
+        .map((d) => ({
+          letter: d.letter,
+          type: d.v.kind === 'fdd' ? (d.letter === 'A' ? 'Floppy Drive, 3.5" 1.44M' : 'Floppy Drive, 5.25" 1.2M') : d.v.kind === 'cd' ? 'CD-ROM Drive' : 'Fixed Disk, CMOS Type 47',
+          total: d.v.vol && d.v.status === 'ok' ? d.v.vol.totalBytes : 0,
+          free: d.v.vol && d.v.status === 'ok' ? freeBytes(d.v.vol) : 0,
+        }));
+      return new MsdProgram({
+        turbo: this.settings.turbo,
+        cmos: this.cmos,
+        cfg: this.cfg,
+        mem,
+        tsr: [...sh.tsr],
+        sound: this.settings.sound,
+        windows: this.bootPhase === 'windows',
+        drives,
+        readFile: (path) => this.resolveFile(path)?.dir.files[this.resolveFile(path)?.name ?? '']?.content ?? null,
+      });
+    }
+    if (name === 'DOSSHELL') {
+      return new DosShellProgram(
         {
-          load: (path) => {
-            const r = this.resolveFile(path);
-            if (!r) return undefined;
-            this.sound(r.kind === 'fdd' ? 'fdd_seek' : 'hdd_seek');
-            return r.dir.files[r.name]?.content ?? null;
+          drives: () => ['A', 'B', 'C', 'D'].filter((l) => this.volume(l).status !== 'invalid'),
+          root: (l) => {
+            const v = this.volume(l);
+            return v.status === 'ok' && v.vol ? v.vol.root : null;
           },
-          save: (path, content) => {
-            const r = this.resolveFile(path);
-            if (!r || r.dir.dirs[r.name]) return false;
-            const now = this.now();
-            r.dir.files[r.name] = {
-              name: r.name,
-              content,
-              size: textSize(content),
-              attr: 'A',
-              date: fmtDate(now),
-              time: fmtTime(now),
-            };
-            this.sound(r.kind === 'fdd' ? 'fdd_seek' : 'hdd_seek');
+          remove: (l, parts, file) => {
+            const v = this.volume(l);
+            const dir = v.status === 'ok' && v.vol && v.kind !== 'cd' ? getDir(v.vol.root, parts) : null;
+            if (!dir?.files[file] || /[RSH]/.test(dir.files[file].attr)) return false;
+            delete dir.files[file];
+            this.sound(v.kind === 'fdd' ? 'fdd_seek' : 'hdd_seek');
             this.changed();
             return true;
           },
-          beep: () => this.sound('beep'),
+          now: () => this.now(),
         },
-        args
+        sh.drive
       );
     }
     if (name === 'FDISK') {
@@ -368,6 +554,7 @@ export class Win31Engine implements ShellHost, WinSys {
       return null;
     }
     const activity = () => this.sound(v.kind === 'fdd' ? 'fdd_seek' : 'hdd_seek');
+    if (name === 'MSAV') return new MsavProgram(drive, v.vol, activity);
     return name === 'DEFRAG' ? new DefragProgram(drive, v.vol, activity) : new ScanDiskProgram(drive, v.vol, activity);
   }
 
@@ -402,6 +589,8 @@ export class Win31Engine implements ShellHost, WinSys {
 
   private enterDesktop(): void {
     this.desktop = new Desktop(this, WIN_APPS);
+    const ui = this.desktop;
+    ui.backgroundTick = (dt) => tickSpooler(ui, dt);
     this.desktop.start();
     this.gfx = 'desktop';
     this.winStage = 'run';
@@ -409,6 +598,8 @@ export class Win31Engine implements ShellHost, WinSys {
   }
 
   private endWindows(): void {
+    this.cad = null;
+    this.faultT = 0;
     this.desktop = null;
     this.box = null;
     this.gfx = 'none';
@@ -472,7 +663,9 @@ export class Win31Engine implements ShellHost, WinSys {
           if (this.box?.shell.diskBusy === 'fdd') this.fddLed = 0.2;
           break;
         }
+        if (this.cad) break;
         d.tick(dt);
+        this.rollFault(dt);
         if (d.dirty) {
           d.dirty = false;
           this.dirty = true;
@@ -713,7 +906,33 @@ export class Win31Engine implements ShellHost, WinSys {
     }
     const config = vol.root.files['CONFIG.SYS'];
     if (config) {
-      const parsed = parseConfigSys(config.content, drive, (path) => {
+      let text = config.content;
+      const menu = configMenu(text);
+      if (menu) {
+        // the MS-DOS 6 startup menu: a number, or the arrow keys and Enter
+        let sel = menu.def;
+        for (;;) {
+          this.screen.clear(0x07);
+          sh.out('\n  MS-DOS 6.22 Startup Menu\n  \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\n\n');
+          menu.items.forEach((it, i) => {
+            const row = `    ${i + 1}. ${it.text}`;
+            if (i === sel) this.screen.text(0, this.screen.cy, row.padEnd(row.length + 1), 0x70);
+            else this.screen.text(0, this.screen.cy, row, 0x07);
+            sh.out('\n');
+          });
+          sh.out(`\n  Enter a choice: ${sel + 1}`);
+          this.screen.text(0, 24, 'F5=Bypass startup files  F8=Confirm each line of CONFIG.SYS and AUTOEXEC.BAT [N]', 0x07);
+          const k: string = yield { kind: 'key' };
+          if (k === 'Enter') break;
+          if (k === 'ArrowDown') sel = (sel + 1) % menu.items.length;
+          else if (k === 'ArrowUp') sel = (sel + menu.items.length - 1) % menu.items.length;
+          else if (/^[1-9]$/.test(k) && Number(k) <= menu.items.length) sel = Number(k) - 1;
+        }
+        this.screen.clear(0x07);
+        sh.env['CONFIG'] = menu.items[sel].block.toUpperCase();
+        text = configForChoice(text, menu.items[sel].block);
+      }
+      const parsed = parseConfigSys(text, drive, (path) => {
         const ref = sh.parsePath(path);
         const v = this.volume(ref.drive).vol;
         const dir = v ? getDir(v.root, ref.parts.slice(0, -1)) : null;
@@ -861,7 +1080,11 @@ export class Win31Engine implements ShellHost, WinSys {
     else if (e.code === 'NumLock') this.num = !this.num;
     else if (e.code === 'ScrollLock') this.scrollLock = !this.scrollLock;
     if (e.ctrlKey && e.altKey && e.key === 'Delete') {
-      this.restart(true);
+      this.ctrlAltDel();
+      return true;
+    }
+    if (this.cad) {
+      if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) this.cadKey(e);
       return true;
     }
     const modifier = ['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'NumLock', 'ScrollLock'].includes(e.key);

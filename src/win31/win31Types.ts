@@ -51,6 +51,8 @@ export interface CmosSettings {
 
 export interface Win31Settings {
   turbo: boolean;
+  /** Windows programs fail by themselves now and then, as they did. */
+  faults?: boolean;
   sound: SoundDevice;
   brightness: number;
   contrast: number;
@@ -94,7 +96,18 @@ export type Win31Sound =
   | 'switch'
   | 'floppy_insert'
   | 'floppy_eject'
-  | 'degauss';
+  | 'degauss'
+  /** The CD-ROM drive spinning up to look for a disc. */
+  | 'cd_spin'
+  /** The floppy drive stepping across a track while it formats. */
+  | 'fdd_grind'
+  /** Modem sounds; dialling takes the number as its argument. */
+  | 'modem_dial'
+  | 'modem_pulse'
+  | 'modem_connect'
+  | 'modem_hangup'
+  /** A note: the argument is 'frequency,seconds,loudness,delay'. */
+  | 'note';
 
 /** A full-screen text-mode program (EDIT, SCANDISK, DEFRAG, FDISK). */
 export interface TextProgram {
@@ -104,6 +117,8 @@ export interface TextProgram {
   tick(dt: number): void;
   onKey(e: KeyLike): void;
   draw(screen: TextScreen): void;
+  /** A command the shell runs once the program has left the screen (MS-DOS Shell starting a program). */
+  launch?: string;
 }
 
 export type ShellWait =

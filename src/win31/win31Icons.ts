@@ -297,6 +297,44 @@ const DEFS: Record<string, (i: Ico) => void> = {
     }
     i.rect(13, 13, 2, 2, C.white);
   },
+  help: (i) => {
+    i.page(6, 3, 20, 26);
+    i.rect(12, 9, 8, 2, C.blue);
+    i.rect(18, 11, 3, 5, C.blue);
+    i.rect(15, 15, 4, 2, C.blue);
+    i.rect(15, 17, 2, 3, C.blue);
+    i.rect(15, 22, 2, 2, C.blue);
+    i.rect(11, 11, 2, 2, C.blue);
+  },
+  tutor: (i) => {
+    i.window(3, 4, 26, 20, C.teal);
+    i.box(12, 16, 12, 14, C.silver);
+    i.rect(17, 17, 1, 5, C.black);
+    i.rect(13, 21, 10, 1, C.black);
+    i.line(18, 12, 18, 16, C.black);
+  },
+  sysedit: (i) => {
+    i.window(2, 3, 20, 16);
+    i.window(10, 11, 20, 17);
+    i.lines(13, 18, 13, 3, C.blue);
+  },
+  regedit: (i) => {
+    i.page(5, 3, 20, 26);
+    i.rect(8, 8, 3, 3, C.red);
+    i.rect(8, 14, 3, 3, C.green);
+    i.rect(8, 20, 3, 3, C.blue);
+    i.lines(13, 9, 9, 3, C.black, 6);
+  },
+  drwatson: (i) => {
+    i.disc(16, 12, 7, C.silver);
+    i.rect(11, 6, 10, 3, C.black);
+    i.rect(9, 9, 14, 1, C.black);
+    i.rect(13, 12, 2, 2, C.black);
+    i.rect(18, 12, 2, 2, C.black);
+    i.rect(13, 16, 6, 1, C.maroon);
+    i.box(8, 20, 16, 9, C.navy, false);
+    i.rect(15, 20, 2, 9, C.white);
+  },
   app: (i) => i.window(3, 5, 26, 21),
   doc: (i) => {
     i.page(6, 3, 20, 26);

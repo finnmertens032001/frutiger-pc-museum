@@ -251,7 +251,7 @@ export class Minesweeper implements Content {
           { label: 'E&xit', id: 'exit' },
         ],
       },
-      { label: '&Help', items: [{ label: '&Contents', grayed: true }, { sep: true }, { label: '&About Minesweeper...', id: 'about' }] },
+      { label: '&Help', items: [{ label: '&Contents', id: 'help:WINMINE.HLP' }, { sep: true }, { label: '&About Minesweeper...', id: 'about' }] },
     ];
   }
 

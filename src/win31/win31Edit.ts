@@ -19,7 +19,6 @@ interface MenuDef {
 }
 
 const TEXT_TOP = 2;
-const TEXT_ROWS_VISIBLE = 22;
 const TEXT_COLS_VISIBLE = 78;
 
 /** The blue MS-DOS Editor (EDIT.COM): File, Search and Help menus, open/save dialogs. */
@@ -32,17 +31,25 @@ export class EditProgram implements TextProgram {
   public fileName = '';
   public modified = false;
 
-  private top = 0;
-  private left = 0;
-  private menuIdx = -1;
-  private menuOpen = false;
-  private menuSel = 0;
-  private dialog: Dialog | null = null;
-  private lastFind = '';
-  private menus: MenuDef[];
+  /** Text rows on screen; QBasic gives some of them to its Immediate window. */
+  protected rowsVisible = 22;
+  protected appName = 'MS-DOS Editor';
+  /** Where a selection started, or null. */
+  protected anchor: { row: number; col: number } | null = null;
+  /** The clipboard the Edit menu uses (one per machine session). */
+  public static clip = '';
+  protected tabStops = 8;
+  protected top = 0;
+  protected left = 0;
+  protected menuIdx = -1;
+  protected menuOpen = false;
+  protected menuSel = 0;
+  protected dialog: Dialog | null = null;
+  protected lastFind = '';
+  protected menus: MenuDef[];
 
   constructor(
-    private io: EditIo,
+    protected io: EditIo,
     fileArg: string
   ) {
     this.menus = [
@@ -59,16 +66,32 @@ export class EditProgram implements TextProgram {
         ],
       },
       {
-        title: 'Search',
+        title: 'Edit',
         x: 8,
         items: [
-          { label: 'Find...', key: 'F', run: () => this.askFind() },
-          { label: 'Repeat Last Find', key: 'R', hint: 'F3', run: () => this.findNext() },
+          { label: 'Cut', key: 'T', hint: 'Shift+Del', run: () => this.cut() },
+          { label: 'Copy', key: 'C', hint: 'Ctrl+Ins', run: () => this.copy() },
+          { label: 'Paste', key: 'P', hint: 'Shift+Ins', run: () => this.paste() },
+          { label: 'Clear', key: 'E', hint: 'Del', run: () => this.deleteSel() },
         ],
       },
       {
+        title: 'Search',
+        x: 14,
+        items: [
+          { label: 'Find...', key: 'F', run: () => this.askFind() },
+          { label: 'Repeat Last Find', key: 'R', hint: 'F3', run: () => this.findNext() },
+          { label: 'Change...', key: 'C', run: () => this.askChange() },
+        ],
+      },
+      {
+        title: 'Options',
+        x: 22,
+        items: [{ label: 'Display...', key: 'D', run: () => this.askTabs() }],
+      },
+      {
         title: 'Help',
-        x: 16,
+        x: 31,
         items: [
           { label: 'Keyboard', key: 'K', run: () => this.showKeys() },
           {
@@ -87,18 +110,131 @@ export class EditProgram implements TextProgram {
     return this.menuIdx >= 0 || this.dialog !== null;
   }
 
-  public tick(): void {}
+  public tick(_dt: number): void {}
+
+  // ---------------------------------------------------------------- selection and clipboard
+
+  /** The selection as [start, end), in text order, or null. */
+  protected selRange(): [{ row: number; col: number }, { row: number; col: number }] | null {
+    const a = this.anchor;
+    if (!a) return null;
+    const b = { row: this.row, col: Math.min(this.col, (this.lines[this.row] ?? '').length) };
+    if (a.row === b.row && a.col === b.col) return null;
+    return a.row < b.row || (a.row === b.row && a.col < b.col) ? [a, b] : [b, a];
+  }
+
+  public selectedText(): string {
+    const r = this.selRange();
+    if (!r) return '';
+    const [a, b] = r;
+    if (a.row === b.row) return (this.lines[a.row] ?? '').slice(a.col, b.col);
+    return [(this.lines[a.row] ?? '').slice(a.col), ...this.lines.slice(a.row + 1, b.row), (this.lines[b.row] ?? '').slice(0, b.col)].join('\n');
+  }
+
+  protected deleteSel(): boolean {
+    const r = this.selRange();
+    this.anchor = null;
+    if (!r) return false;
+    const [a, b] = r;
+    this.lines.splice(a.row, b.row - a.row + 1, (this.lines[a.row] ?? '').slice(0, a.col) + (this.lines[b.row] ?? '').slice(b.col));
+    this.row = a.row;
+    this.col = a.col;
+    this.modified = true;
+    return true;
+  }
+
+  protected copy(): void {
+    const t = this.selectedText();
+    if (t) EditProgram.clip = t;
+  }
+
+  protected cut(): void {
+    this.copy();
+    this.deleteSel();
+  }
+
+  protected insertText(text: string): void {
+    this.deleteSel();
+    const line = this.lines[this.row] ?? '';
+    const at = Math.min(this.col, line.length);
+    const parts = text.split('\n');
+    const tail = line.slice(at);
+    if (parts.length === 1) {
+      this.lines[this.row] = line.slice(0, at) + text + tail;
+      this.col = at + text.length;
+    } else {
+      const last = parts[parts.length - 1];
+      this.lines.splice(this.row, 1, line.slice(0, at) + parts[0], ...parts.slice(1, -1), last + tail);
+      this.row += parts.length - 1;
+      this.col = last.length;
+    }
+    this.modified = true;
+  }
+
+  protected paste(): void {
+    if (EditProgram.clip) this.insertText(EditProgram.clip);
+  }
+
+  protected askTabs(): void {
+    this.dialog = {
+      kind: 'input',
+      title: 'Display',
+      label: 'Tab Stops:',
+      value: String(this.tabStops),
+      onOk: (v) => {
+        const n = Math.round(Number(v));
+        if (n >= 1 && n <= 16) this.tabStops = n;
+        else this.message('', ['Tab stops must be between 1 and 16']);
+      },
+    };
+  }
+
+  protected askChange(): void {
+    this.dialog = {
+      kind: 'input',
+      title: 'Change',
+      label: 'Find What:',
+      value: this.lastFind,
+      onOk: (find) => {
+        if (!find) return;
+        this.dialog = {
+          kind: 'input',
+          title: 'Change',
+          label: 'Change To:',
+          value: '',
+          onOk: (to) => {
+            let n = 0;
+            const needle = find.toLowerCase();
+            this.lines = this.lines.map((l) => {
+              let out = '';
+              let i = 0;
+              for (;;) {
+                const at = l.toLowerCase().indexOf(needle, i);
+                if (at < 0) break;
+                out += l.slice(i, at) + to;
+                i = at + find.length;
+                n++;
+              }
+              return out + l.slice(i);
+            });
+            if (n) this.modified = true;
+            this.message('', [n ? 'Change complete' : 'Match not found']);
+          },
+        };
+      },
+    };
+  }
 
   // ---------------------------------------------------------------- files
 
-  private newFile(): void {
+  protected newFile(): void {
     this.lines = [''];
     this.fileName = '';
     this.row = this.col = this.top = this.left = 0;
     this.modified = false;
   }
 
-  private open(path: string): void {
+  protected open(path: string): void {
     const content = this.io.load(path);
     if (content === undefined) {
       this.message('Error', ['Path not found or disk not ready', path.toUpperCase()]);
@@ -109,7 +245,7 @@ export class EditProgram implements TextProgram {
     if (content !== null) this.lines = content.split('\n');
   }
 
-  private save(then?: () => void): void {
+  protected save(then?: () => void): void {
     if (!this.fileName) {
       this.askSaveAs(then);
       return;
@@ -122,7 +258,7 @@ export class EditProgram implements TextProgram {
     then?.();
   }
 
-  private askSaveAs(then?: () => void): void {
+  protected askSaveAs(then?: () => void): void {
     this.dialog = {
       kind: 'input',
       title: 'Save As',
@@ -136,7 +272,7 @@ export class EditProgram implements TextProgram {
     };
   }
 
-  private askOpen(): void {
+  protected askOpen(): void {
     this.dialog = {
       kind: 'input',
       title: 'Open',
@@ -149,7 +285,7 @@ export class EditProgram implements TextProgram {
   }
 
   /** Runs an action that would discard the text, after offering to save it. */
-  private guard(action: () => void): void {
+  protected guard(action: () => void): void {
     if (!this.modified) {
       action();
       return;
@@ -167,11 +303,11 @@ export class EditProgram implements TextProgram {
     };
   }
 
-  private message(title: string, lines: string[]): void {
+  protected message(title: string, lines: string[]): void {
     this.dialog = { kind: 'msg', title, lines, buttons: ['OK'], sel: 0, onPick: () => {} };
   }
 
-  private showKeys(): void {
+  protected showKeys(): void {
     this.message('Keyboard', [
       'Alt            Activate the menu bar',
       'Alt+F, X       Exit the Editor',
@@ -183,7 +319,7 @@ export class EditProgram implements TextProgram {
 
   // ---------------------------------------------------------------- search
 
-  private askFind(): void {
+  protected askFind(): void {
     this.dialog = {
       kind: 'input',
       title: 'Find',
@@ -196,7 +332,7 @@ export class EditProgram implements TextProgram {
     };
   }
 
-  private findNext(): void {
+  protected findNext(): void {
     const needle = this.lastFind.toLowerCase();
     if (!needle) return;
     const n = this.lines.length;
@@ -247,11 +383,33 @@ export class EditProgram implements TextProgram {
       this.findNext();
       return;
     }
+    if (this.editKey(e)) {
+      this.scrollIntoView();
+      return;
+    }
+    const moves = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'].includes(e.key);
+    if (moves && e.shiftKey) {
+      if (!this.anchor) this.anchor = { row: this.row, col: Math.min(this.col, (this.lines[this.row] ?? '').length) };
+    } else if (moves) this.anchor = null;
+    else if (this.anchor && (e.key === 'Delete' || e.key === 'Backspace')) {
+      this.deleteSel();
+      this.scrollIntoView();
+      return;
+    } else if (this.anchor && (e.key === 'Enter' || e.key === 'Tab' || (e.key.length === 1 && !e.ctrlKey && !e.altKey))) this.deleteSel();
     this.textKey(e);
     this.scrollIntoView();
   }
 
-  private menuKey(e: KeyLike): void {
+  /** Clipboard shortcuts; true when the key was one. */
+  protected editKey(e: KeyLike): boolean {
+    if (e.shiftKey && e.key === 'Delete') this.cut();
+    else if (e.ctrlKey && e.key === 'Insert') this.copy();
+    else if (e.shiftKey && e.key === 'Insert') this.paste();
+    else return false;
+    return true;
+  }
+
+  protected menuKey(e: KeyLike): void {
     const menu = this.menus[this.menuIdx];
     if (!menu) return;
     const move = (d: number) => {
@@ -291,7 +449,7 @@ export class EditProgram implements TextProgram {
     }
   }
 
-  private dialogKey(e: KeyLike): void {
+  protected dialogKey(e: KeyLike): void {
     const d = this.dialog;
     if (!d) return;
     if (e.key === 'Escape') {
@@ -323,7 +481,7 @@ export class EditProgram implements TextProgram {
     }
   }
 
-  private textKey(e: KeyLike): void {
+  protected textKey(e: KeyLike): void {
     const line = this.lines[this.row] ?? '';
     const ctrl = !!e.ctrlKey;
     switch (e.key) {
@@ -348,10 +506,10 @@ export class EditProgram implements TextProgram {
         this.col = (this.lines[this.row] ?? '').length;
         break;
       case 'PageUp':
-        this.row = Math.max(0, this.row - TEXT_ROWS_VISIBLE);
+        this.row = Math.max(0, this.row - this.rowsVisible);
         break;
       case 'PageDown':
-        this.row = Math.min(this.lines.length - 1, this.row + TEXT_ROWS_VISIBLE);
+        this.row = Math.min(this.lines.length - 1, this.row + this.rowsVisible);
         break;
       case 'Enter': {
         const at = Math.min(this.col, line.length);
@@ -390,6 +548,14 @@ export class EditProgram implements TextProgram {
         }
         break;
       }
+      case 'Tab': {
+        const at = Math.min(this.col, line.length);
+        const pad = ' '.repeat(this.tabStops - (at % this.tabStops));
+        this.lines[this.row] = line.slice(0, at) + pad + line.slice(at);
+        this.col = at + pad.length;
+        this.modified = true;
+        break;
+      }
       default:
         if (ctrl && (e.key === 'y' || e.key === 'Y')) {
           this.lines.splice(this.row, 1);
@@ -411,14 +577,21 @@ export class EditProgram implements TextProgram {
     }
   }
 
-  private scrollIntoView(): void {
+  protected scrollIntoView(): void {
     if (this.row < this.top) this.top = this.row;
-    if (this.row >= this.top + TEXT_ROWS_VISIBLE) this.top = this.row - TEXT_ROWS_VISIBLE + 1;
+    if (this.row >= this.top + this.rowsVisible) this.top = this.row - this.rowsVisible + 1;
     if (this.col < this.left) this.left = this.col;
     if (this.col >= this.left + TEXT_COLS_VISIBLE) this.left = this.col - TEXT_COLS_VISIBLE + 1;
   }
 
   // ---------------------------------------------------------------- drawing
+
+  protected statusText(): string {
+    return `${this.appName}  <F1=Help> Press ALT to activate menus`;
+  }
+
+  /** Extra panes below the text (QBasic's Immediate window). */
+  protected drawExtra(_s: TextScreen): void {}
 
   public draw(s: TextScreen): void {
     const BAR = 0x70;
@@ -430,20 +603,29 @@ export class EditProgram implements TextProgram {
       if (this.menuIdx >= 0 && !active) s.put(m.x + 1, 0, m.title[0], 0x7f);
     });
 
-    s.fill(0, 1, 80, 23, ' ', WIN);
+    s.fill(0, 1, 80, this.rowsVisible + 1, ' ', WIN);
     for (let x = 1; x < 79; x++) s.put(x, 1, '─', WIN);
     s.put(0, 1, '┌', WIN);
     s.put(79, 1, '┐', WIN);
     s.center(1, ` ${this.fileName || 'Untitled'} `, 0x71);
-    for (let r = 0; r < TEXT_ROWS_VISIBLE; r++) {
+    for (let r = 0; r < this.rowsVisible; r++) {
       s.put(0, TEXT_TOP + r, '│', WIN);
       s.put(79, TEXT_TOP + r, '│', WIN);
       const line = this.lines[this.top + r];
       if (line !== undefined) s.text(1, TEXT_TOP + r, line.slice(this.left, this.left + TEXT_COLS_VISIBLE), WIN);
     }
+    const sel = this.selRange();
+    if (sel) {
+      for (let r = Math.max(sel[0].row, this.top); r <= sel[1].row && r < this.top + this.rowsVisible; r++) {
+        const from = r === sel[0].row ? sel[0].col : 0;
+        const to = r === sel[1].row ? sel[1].col : (this.lines[r] ?? '').length + 1;
+        for (let c = Math.max(from, this.left); c < to && c < this.left + TEXT_COLS_VISIBLE; c++) s.put(1 + c - this.left, TEXT_TOP + r - this.top, (this.lines[r] ?? '')[c] ?? ' ', 0x71);
+      }
+    }
+    this.drawExtra(s);
 
     s.fill(0, 24, 80, 1, ' ', 0x30);
-    s.text(1, 24, 'MS-DOS Editor  <F1=Help> Press ALT to activate menus', 0x30);
+    s.text(1, 24, this.statusText(), 0x30);
     s.text(62, 24, `│ ${this.modified ? '*' : ' '} ${String(this.row + 1).padStart(5, '0')}:${String(this.col + 1).padStart(3, '0')}`, 0x30);
 
     s.cursorVisible = true;

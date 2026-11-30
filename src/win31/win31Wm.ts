@@ -1,7 +1,10 @@
 import { Dialog, msgBox } from './win31Dialog';
-import { ampKey, bevel, C, CursorId, DEFAULT_SCHEME, drawLabel, Gfx, inRect, Rect, Scheme, stripAmp, theme, tw, wrapText } from './win31Gfx';
+import { ampKey, bevel, Bitmap, C, CursorId, DEFAULT_SCHEME, drawLabel, Gfx, inRect, Rect, Scheme, stripAmp, theme, tw, wrapText } from './win31Gfx';
 import { iniGet, iniSet } from './win31Ini';
 import { createSaver, Look, Saver } from './win31Look';
+import { decodeWave } from './win31Media';
+import { decodePif, pifCommand } from './win31Pif';
+import { decodeReg, REG_PATH, regOpenCommand } from './win31RegData';
 import { WinFs } from './win31Fs';
 import { fmtDate, fmtTime } from './win31Shell';
 import type { FatDir, FatVolume, KeyLike, VolumeStatus, Win31Sound } from './win31Types';
@@ -77,12 +80,16 @@ export class Frame {
   public canMin = true;
   public canMax = true;
   public dialog = false;
+  /** A dialog-shaped window that is a program of its own (Character Map) and so appears in the Task List. */
+  public task = false;
   public minW = 130;
   public minH = 70;
   public iconX = -1;
   public iconY = -1;
   /** Set on a modal dialog: the window it blocks. */
   public owner: Frame | null = null;
+  /** The program file this window belongs to (PROGMAN.EXE, NOTEPAD.EXE...). */
+  public exe = '';
   public host!: FrameHost;
 
   constructor(
@@ -320,14 +327,25 @@ export class FrameHost {
 
   // ---------------------------------------------------------------- drawing
 
-  public draw(g: Gfx, hostActive: boolean): void {
+  public draw(g: Gfx, hostActive: boolean, stale?: { f: Frame; r: Rect } | null): void {
     const mc = this.maxChild;
     if (mc) {
       this.drawFrame(g, mc, hostActive);
       return;
     }
     for (const f of this.frames) if (f.state === 'min') this.drawIcon(g, f, hostActive && f === this.active);
-    for (const f of this.frames) if (f.state !== 'min') this.drawFrame(g, f, hostActive && f === this.active);
+    for (const f of this.frames) {
+      if (f.state === 'min') continue;
+      this.drawFrame(g, f, hostActive && f === this.active);
+      if (!stale || f === stale.f) continue;
+      // the part a moved window uncovered is erased first and painted a moment later
+      const c = f.client();
+      const x0 = Math.max(c.x, stale.r.x);
+      const y0 = Math.max(c.y, stale.r.y);
+      const x1 = Math.min(c.x + c.w, stale.r.x + stale.r.w);
+      const y1 = Math.min(c.y + c.h, stale.r.y + stale.r.h);
+      if (x1 > x0 && y1 > y0) g.fill(x0, y0, x1 - x0, y1 - y0, C.white);
+    }
   }
 
   public drawOne(g: Gfx, f: Frame): void {
@@ -558,6 +576,7 @@ export class FrameHost {
         if (!moved) return;
         f.x = ox - b.x;
         f.y = oy - b.y;
+        if (!this.mdi) this.ui.uncovered(f, r0);
       },
       draw: (g) => {
         if (moved) this.clipped(g, () => g.outline(ox, oy, r0.w, r0.h));
@@ -688,7 +707,7 @@ export interface WinSys {
   /** Sets the PC's clock (Date/Time in Control Panel). */
   setNow(d: Date): void;
   now(): Date;
-  sound(kind: Win31Sound): void;
+  sound(kind: Win31Sound, arg?: string): void;
   changed(): void;
   slow(): number;
   /** Directories on the DOS PATH. */
@@ -716,7 +735,15 @@ export class Desktop {
   public idle = 0;
   public fs: WinFs;
   /** Text on the Clipboard (Cut, Copy and Paste share it between programs). */
+  /** Work that goes on whichever window is in front (the print queue). */
+  public backgroundTick: ((dt: number) => void) | null = null;
+  /** Takes over the whole screen until a key or the mouse button is pressed (Paintbrush's View Picture). */
+  public fullScreen: ((g: Gfx) => void) | null = null;
+  /** Sees every key and mouse button before the windows do (the macro Recorder). `key` returns true to swallow the key. */
+  public tap: { key(e: KeyLike): boolean; mouse(kind: 'down' | 'up' | 'move', x: number, y: number, btn: number): void } | null = null;
   public clipboard = '';
+  /** A picture on the Clipboard (cut or copied in Paintbrush); text and picture replace each other. */
+  public clipPicture: Bitmap | null = null;
   public mx = SCREEN_W / 2;
   public my = SCREEN_H / 2;
   public cursor: CursorId = 'arrow';
@@ -762,7 +789,14 @@ export class Desktop {
     const file = this.profile('WIN.INI', 'Sounds', event, '').split(',')[0].trim().toLowerCase();
     const enabled = this.profile('WIN.INI', 'windows', 'Beep', 'yes').toLowerCase() !== 'no';
     const kind = ({ 'ding.wav': 'ding', 'chord.wav': 'chord', 'chimes.wav': 'chimes', 'tada.wav': 'tada' } as const)[file];
-    if (kind && enabled && this.fileExists(`${WINDIR}\\${file.toUpperCase()}`)) this.sys.sound(kind);
+    if (kind && enabled && this.readFile(`${WINDIR}\\${file.toUpperCase()}`) === '') this.sys.sound(kind);
+    else if (file && enabled) {
+      // a sound the user recorded or changed: play its notes
+      const raw = this.readFile(this.fullPath(file));
+      const wave = raw === null ? null : decodeWave(raw, file);
+      if (wave) for (const n of wave.notes) this.sys.sound('note', `${n.f},${n.d.toFixed(3)},${n.g.toFixed(2)},${n.t.toFixed(3)}`);
+      else if (event === 'SystemDefault') this.sys.sound('beep');
+    }
     else if (event === 'SystemDefault' && enabled) this.sys.sound('beep');
   }
 
@@ -786,6 +820,25 @@ export class Desktop {
     return this.busy > 0;
   }
 
+  /** A program that has stopped responding: nothing else gets a turn until it is closed with Ctrl+Alt+Del. */
+  public hung: Frame | null = null;
+  /** Where a window was before it was moved: the windows underneath repaint there a moment late. */
+  public stale: { f: Frame; r: Rect; t: number } | null = null;
+
+  public uncovered(f: Frame, r: Rect): void {
+    this.stale = { f, r, t: 0.1 * this.sys.slow() };
+    this.dirty = true;
+  }
+
+
+  /** Ends a program at once, without letting it ask about unsaved work. */
+  public kill(f: Frame): void {
+    if (this.hung === f) this.hung = null;
+    if (f === this.shellFrame) return;
+    this.host.remove(f);
+    this.invalidate();
+  }
+
   /** Finishes any pending program load at once (used when the PC is shown already running). */
   public skipBusy(): void {
     let guard = 0;
@@ -805,6 +858,10 @@ export class Desktop {
 
   public tick(dt: number): void {
     this.time += dt;
+    if (this.stale && (this.stale.t -= dt) <= 0) {
+      this.stale = null;
+      this.dirty = true;
+    }
     if (this.busy > 0) {
       this.busy -= dt;
       if (this.busy <= 0) {
@@ -817,6 +874,7 @@ export class Desktop {
       return;
     }
     for (const f of [...this.host.frames]) f.content.tick?.(dt);
+    this.backgroundTick?.(dt);
     this.idle += dt;
     if (this.saver) {
       this.saver.tick(dt);
@@ -834,6 +892,11 @@ export class Desktop {
   /** Any key or mouse movement ends the screen saver; returns true when the input was used up doing so. */
   private wake(): boolean {
     this.idle = 0;
+    if (this.fullScreen) {
+      this.fullScreen = null;
+      this.dirty = true;
+      return true;
+    }
     if (!this.saver) return false;
     if (this.saver.age < 0.3) return true;
     this.saver = null;
@@ -887,7 +950,7 @@ export class Desktop {
 
   /** Running applications, front first (dialogs are not tasks). */
   public tasks(): Frame[] {
-    return [...this.host.frames].reverse().filter((f) => !f.dialog);
+    return [...this.host.frames].reverse().filter((f) => !f.dialog || f.task);
   }
 
   public taskList(): void {
@@ -938,13 +1001,14 @@ export class Desktop {
     return !!l && !!l.dir.files[l.name];
   }
 
-  public writeFile(path: string, content: string): boolean {
+  /** `size` is the length the file has on disk when its stored text is not byte for byte what a real file holds. */
+  public writeFile(path: string, content: string, size?: number): boolean {
     const l = this.locate(path);
     const name = l ? to83(l.name) : null;
     if (!l || !name || l.dir.dirs[name]) return false;
     const now = this.sys.now();
     const old = l.dir.files[name];
-    l.dir.files[name] = { name, content, size: textSize(content), attr: old?.attr ?? 'A', date: fmtDate(now), time: fmtTime(now) };
+    l.dir.files[name] = { name, content, size: size ?? textSize(content), attr: old?.attr ?? 'A', date: fmtDate(now), time: fmtTime(now) };
     this.sys.changed();
     return true;
   }
@@ -1006,11 +1070,26 @@ export class Desktop {
     const leaf = found.slice(found.lastIndexOf('\\') + 1);
     const ext = leaf.split('.')[1] ?? '';
     const def = this.apps[leaf];
+    // every program takes memory and system resources; when they run out nothing more starts
+    if (def && leaf !== 'TASKMAN.EXE' && (this.freeResources() < 12 || this.freeMemKb() < 420)) {
+      if (!opts.quiet) msgBox(this, 'Application Execution Error', 'Insufficient memory to run this application.\n\nQuit one or more Windows applications and then try again.', 'stop', ['OK']);
+      return false;
+    }
     const open = () => {
       if (!def) return;
+      const before = new Set(this.host.frames);
       const f = def.create(this, args);
-      if (!f) return;
+      if (!f) {
+        for (const d of this.host.frames.filter((x) => !before.has(x) && x.task)) d.exe = leaf;
+        return;
+      }
+      f.exe = leaf;
       this.host.add(f);
+      // a message the program showed while starting (file not found...) belongs in front of its window
+      for (const d of this.host.frames.filter((x) => x.dialog && !before.has(x) && x !== f)) {
+        d.owner = f;
+        this.host.activate(d);
+      }
       if (opts.min) this.host.minimize(f);
     };
     if (def) {
@@ -1019,9 +1098,22 @@ export class Desktop {
       return true;
     }
     if (['COM', 'EXE', 'BAT', 'PIF'].includes(ext)) {
-      this.startBusy(0.4, () => this.sys.dosSession(ext === 'PIF' ? null : `${found} ${args}`.trim()));
+      let command: string | null = `${found} ${args}`.trim();
+      if (ext === 'PIF') {
+        const pif = decodePif(this.readFile(found) ?? '', leaf);
+        if (!pif) {
+          if (!opts.quiet) msgBox(this, 'Application Execution Error', `${leaf} is not a valid program information file.`, 'stop', ['OK']);
+          return false;
+        }
+        command = pifCommand(pif);
+      }
+      this.startBusy(0.4, () => this.sys.dosSession(command));
       return true;
     }
+    // a document: start the program its extension is associated with
+    // WIN.INI's [Extensions] first, then the registration database
+    const assoc = (this.profile('WIN.INI', 'Extensions', ext.toLowerCase(), '') || regOpenCommand(decodeReg(this.readFile(REG_PATH)), ext)).split(/\s+/)[0];
+    if (assoc && assoc.toUpperCase() !== leaf) return this.exec(`${assoc} ${found}`, opts);
     if (!opts.quiet) msgBox(this, 'Cannot Run Program', 'No association exists for this file.', 'excl', ['OK']);
     return false;
   }
@@ -1033,13 +1125,17 @@ export class Desktop {
       this.saver.draw(g);
       return;
     }
+    if (this.fullScreen) {
+      this.fullScreen(g);
+      return;
+    }
     if (this.lock) {
       g.fill(0, 0, SCREEN_W, SCREEN_H, C.black);
       this.host.drawOne(g, this.lock);
       return;
     }
     this.look.drawBackground(g, this.scheme);
-    this.host.draw(g, true);
+    this.host.draw(g, true, this.stale);
     if (this.menu) this.drawMenu(g);
     this.capture?.draw?.(g);
     if (this.kb) g.outline(this.kb.r.x, this.kb.r.y, this.kb.r.w, this.kb.r.h);
@@ -1159,6 +1255,19 @@ export class Desktop {
     if (i >= 0) this.openBar(f, i);
   }
 
+  /** Help commands are the same in every program, so the desktop carries them out: "help:FILE.HLP", "help:search:FILE.HLP", "help:how", "help:tutor". */
+  private menuPick(f: Frame, id: string): void {
+    if (!id.startsWith('help:')) {
+      f.content.onMenu?.(id);
+      return;
+    }
+    const what = id.slice(5);
+    if (what === 'tutor') this.exec('WINTUTOR.EXE');
+    else if (what === 'how') this.exec('WINHELP.EXE WINHELP.HLP');
+    else if (what.startsWith('search:')) this.exec(`WINHELP.EXE ${what.slice(7)} /S`);
+    else this.exec(`WINHELP.EXE ${what}`);
+  }
+
   public openBar(f: Frame, i: number, dropped = true): void {
     this.menu = {
       plain: false,
@@ -1172,7 +1281,7 @@ export class Desktop {
       y: 0,
       above: false,
       anchor: null,
-      onPick: (id) => f.content.onMenu?.(id),
+      onPick: (id) => this.menuPick(f, id),
     };
     this.dirty = true;
   }
@@ -1360,6 +1469,11 @@ export class Desktop {
     this.dirty = true;
     if (moved && this.wake()) return;
     if (this.busy > 0) return;
+    if (this.hung) {
+      this.cursor = 'wait';
+      return;
+    }
+    if (this.btnDown) this.tap?.mouse('move', x, y, 0);
     if (this.capture) {
       this.capture.move(x, y);
       return;
@@ -1379,11 +1493,16 @@ export class Desktop {
     this.dirty = true;
     if (this.wake()) return;
     if (this.busy > 0) return;
+    if (this.hung) {
+      this.playEvent('SystemDefault');
+      return;
+    }
     if (this.lock && !inRect(this.lock.rect(), x, y)) return;
     if (this.kb) {
       this.endKeyboardDrag(true);
       return;
     }
+    this.tap?.mouse('down', x, y, btn);
     if (this.capture) {
       this.capture.second?.(x, y, btn);
       return;
@@ -1410,6 +1529,7 @@ export class Desktop {
   }
 
   public onMouseUp(x: number, y: number): void {
+    if (this.btnDown) this.tap?.mouse('up', x, y, 0);
     this.btnDown = false;
     this.dirty = true;
     if (this.capture) {
@@ -1437,7 +1557,7 @@ export class Desktop {
     this.mods = { shift: !!e.shiftKey || e.key === 'Shift', ctrl: !!e.ctrlKey || e.key === 'Control' };
     if (MODIFIER_KEYS.has(e.key)) return;
     if (this.wake()) return;
-    if (this.busy > 0) return;
+    if (this.busy > 0 || this.hung) return;
     if (this.lock) {
       this.lock.content.onKey?.(e);
       return;
@@ -1446,6 +1566,7 @@ export class Desktop {
       this.keyboardDragKey(e);
       return;
     }
+    if (this.tap?.key(e)) return;
     if (this.capture) return;
     if (this.menu) {
       this.menuKey(e);

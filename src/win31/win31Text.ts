@@ -22,6 +22,8 @@ export class TextArea {
   public wrap = false;
   public font: FontId = 'sys';
   public modified = false;
+  /** No scroll bars and no background: the owner draws the box (Cardfile's cards). */
+  public bare = false;
   /** First visible display line, and pixels scrolled sideways. */
   public top = 0;
   public left = 0;
@@ -53,11 +55,11 @@ export class TextArea {
   }
 
   private textW(r: Rect): number {
-    return r.w - SCROLL_W - 1 - 6;
+    return this.bare ? r.w - 6 : r.w - SCROLL_W - 1 - 6;
   }
 
   private textH(r: Rect): number {
-    return r.h - (this.wrap ? 0 : SCROLL_W + 1);
+    return r.h - (this.wrap || this.bare ? 0 : SCROLL_W + 1);
   }
 
   /** Display lines: one per text line, or several when word wrap breaks it. */
@@ -85,6 +87,11 @@ export class TextArea {
       }
     });
     return out;
+  }
+
+  /** How many lines the text takes on screen at a given width. */
+  public displayLines(width: number): number {
+    return this.segs(width - 6).length;
   }
 
   private segOf(segs: Seg[], p: Pos): number {
@@ -237,7 +244,7 @@ export class TextArea {
     const h = this.textH(r);
     this.lastW = w;
     this.lastH = h;
-    g.fill(r.x, r.y, r.w, r.h, theme.window);
+    if (!this.bare) g.fill(r.x, r.y, r.w, r.h, theme.window);
     const segs = this.segs(w);
     const vis = Math.max(1, Math.floor(h / this.lineH));
     this.top = Math.max(0, Math.min(Math.max(0, segs.length - vis), this.top));
@@ -266,6 +273,7 @@ export class TextArea {
       }
     }
     g.unclip();
+    if (this.bare) return;
     drawVScroll(g, r.x + r.w - SCROLL_W, r.y, h, this.top, Math.max(0, segs.length - vis));
     if (!this.wrap) {
       const widest = Math.max(0, ...this.lines.slice(this.top, this.top + vis + 1).map((l) => tw(l, this.font)));
@@ -308,12 +316,12 @@ export class TextArea {
     if (ev.btn !== 0) return;
     const segs = this.segs(this.textW(r));
     const vis = Math.max(1, Math.floor(h / this.lineH));
-    if (ev.x >= r.x + r.w - SCROLL_W) {
+    if (!this.bare && ev.x >= r.x + r.w - SCROLL_W) {
       if (ev.y < r.y + h) {
         const hit = vScrollHit(r.y, h, this.top, Math.max(0, segs.length - vis), ev.y);
         this.top += hit === 'up' ? -1 : hit === 'down' ? 1 : hit === 'pgup' ? -vis : hit === 'pgdn' ? vis : 0;
       }
-    } else if (!this.wrap && ev.y >= r.y + r.h - SCROLL_W) {
+    } else if (!this.bare && !this.wrap && ev.y >= r.y + r.h - SCROLL_W) {
       const hit = vScrollHit(r.x, r.w - SCROLL_W - 1, this.left, this.left + 1, ev.x);
       this.left = Math.max(0, this.left + (hit === 'up' ? -16 : hit === 'down' ? 16 : hit === 'pgup' ? -160 : hit === 'pgdn' ? 160 : 0));
     } else {

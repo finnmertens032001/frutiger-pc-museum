@@ -15,6 +15,27 @@ export const C = {
 export type FontId = 'sys' | 'sans' | 'title' | 'serif' | 'mono';
 export const FONT_H: Record<FontId, number> = { sys: 16, sans: 13, title: 36, serif: 18, mono: 15 };
 
+/** A typeface the user picked in a document: "@family,points,flags" where flags hold b (bold) and i (italic). */
+export type Face = `@${string}`;
+export type AnyFont = FontId | Face;
+
+export const FACE_NAMES = ['Arial', 'Courier New', 'MS Sans Serif', 'MS Serif', 'System', 'Times New Roman'];
+
+export function makeFace(family: string, pt: number, bold = false, italic = false): Face {
+  return `@${family},${pt},${bold ? 'b' : ''}${italic ? 'i' : ''}`;
+}
+
+export function parseFace(f: Face): { family: string; pt: number; px: number; bold: boolean; italic: boolean } {
+  const [family, pt, flags] = f.slice(1).split(',');
+  const n = Math.max(4, Number(pt) || 10);
+  return { family, pt: n, px: Math.round((n * 4) / 3), bold: (flags ?? '').includes('b'), italic: (flags ?? '').includes('i') };
+}
+
+/** Line height of a font in pixels. */
+export function fontH(f: AnyFont): number {
+  return f[0] === '@' ? Math.round(parseFace(f as Face).px * 1.2) : FONT_H[f as FontId];
+}
+
 export interface Rect {
   x: number;
   y: number;
@@ -64,13 +85,15 @@ export interface Bitmap {
   h: number;
   /** Palette indexes, row by row. */
   px: Uint8Array;
+  /** On the Clipboard: the command this picture runs when it is a package made by Object Packager. */
+  link?: string;
 }
 
 export interface Gfx {
   fill(x: number, y: number, w: number, h: number, c: number): void;
   /** Draws a palette bitmap; with `tile` it repeats to fill the w x h area. */
   blit(bmp: Bitmap, x: number, y: number, tile?: { w: number; h: number }): void;
-  text(x: number, y: number, s: string, c: number, font?: FontId): void;
+  text(x: number, y: number, s: string, c: number, font?: AnyFont): void;
   icon(x: number, y: number, id: string, scale?: number): void;
   clip(x: number, y: number, w: number, h: number): void;
   unclip(): void;
@@ -83,14 +106,44 @@ export interface Gfx {
   line(x1: number, y1: number, x2: number, y2: number, c: number): void;
 }
 
-let measurer: (s: string, font: FontId) => number = (s, font) => s.length * (font === 'sys' ? 8 : font === 'sans' ? 6 : font === 'title' ? 20 : 8);
+let measurer: (s: string, font: AnyFont) => number = (s, font) =>
+  s.length * (font[0] === '@' ? Math.round(parseFace(font as Face).px * 0.55) : font === 'sys' ? 8 : font === 'sans' ? 6 : font === 'title' ? 20 : 8);
 
 /** The renderer installs the real glyph widths; tests run on the fixed-width fallback. */
-export function setTextMeasurer(fn: (s: string, font: FontId) => number): void {
+export function setTextMeasurer(fn: (s: string, font: AnyFont) => number): void {
   measurer = fn;
 }
 
-export function tw(s: string, font: FontId = 'sys'): number {
+/** Text as a one-bit picture, for programs that paint letters into a bitmap. */
+export interface Raster {
+  w: number;
+  h: number;
+  bits: Uint8Array;
+}
+
+let rasterizer: (s: string, font: AnyFont) => Raster = (s, font) => {
+  const h = fontH(font);
+  const w = Math.max(1, measurer(s, font));
+  const bits = new Uint8Array(w * h);
+  let x = 0;
+  for (const ch of s) {
+    const cw = measurer(ch, font);
+    if (ch.trim()) for (let yy = 3; yy < h - 3; yy++) bits.fill(1, yy * w + x, yy * w + x + Math.max(1, cw - 1));
+    x += cw;
+  }
+  return { w, h, bits };
+};
+
+/** The renderer installs real letter shapes; tests get solid blocks. */
+export function setTextRasterizer(fn: (s: string, font: AnyFont) => Raster): void {
+  rasterizer = fn;
+}
+
+export function rasterText(s: string, font: AnyFont): Raster {
+  return rasterizer(s, font);
+}
+
+export function tw(s: string, font: AnyFont = 'sys'): number {
   return measurer(s, font);
 }
 
@@ -235,7 +288,7 @@ export function drawButton(
   if (o.focus) g.dotted(tx - 3, ty, tw(plain, 'sys') + 6, FONT_H.sys, C.black);
 }
 
-export type CursorId = 'arrow' | 'wait' | 'ibeam' | 'size_ns' | 'size_we' | 'size_nwse' | 'size_nesw';
+export type CursorId = 'arrow' | 'wait' | 'ibeam' | 'cross' | 'size_ns' | 'size_we' | 'size_nwse' | 'size_nesw';
 
 // '#' black, '.' white, ' ' transparent; hot spot follows the name
 const ARROW = [
@@ -250,6 +303,8 @@ const WAIT = [
 ];
 const IBEAM = ['### ###', '   #   ', '   #   ', '   #   ', '   #   ', '   #   ', '   #   ', '   #   ', '   #   ', '   #   ', '   #   ', '   #   ', '   #   ', '   #   ', '### ###'];
 const SIZE_NS = ['    #    ', '   #.#   ', '  #...#  ', ' #.....# ', '####.####', '   #.#   ', '   #.#   ', '   #.#   ', '   #.#   ', '   #.#   ', '####.####', ' #.....# ', '  #...#  ', '   #.#   ', '    #    '];
+
+const CROSS = Array.from({ length: 15 }, (_, y) => (y === 7 ? '####### #######' : '       #       '));
 
 function transpose(rows: string[]): string[] {
   const w = Math.max(...rows.map((r) => r.length));
@@ -283,6 +338,7 @@ export const CURSORS: Record<CursorId, { rows: string[]; hx: number; hy: number 
   arrow: { rows: ARROW, hx: 0, hy: 0 },
   wait: { rows: WAIT, hx: 6, hy: 10 },
   ibeam: { rows: IBEAM, hx: 3, hy: 7 },
+  cross: { rows: CROSS, hx: 7, hy: 7 },
   size_ns: { rows: SIZE_NS, hx: 4, hy: 7 },
   size_we: { rows: transpose(SIZE_NS), hx: 7, hy: 4 },
   size_nwse: { rows: diagonal(false), hx: 7, hy: 7 },

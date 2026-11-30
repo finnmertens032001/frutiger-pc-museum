@@ -1,14 +1,31 @@
 import { Calculator } from './win31Calc';
+import { Calendar } from './win31Calendar';
+import { Cardfile } from './win31Cardfile';
+import { openCharmap } from './win31Charmap';
 import { ControlPanel } from './win31Control';
 import { aboutBox, Dialog, msgBox } from './win31Dialog';
 import { C, drawVScroll, FONT_H, Gfx, Rect, SCROLL_W, tw, vScrollHit } from './win31Gfx';
 import { FileMan } from './win31Fileman';
+import { HelpViewer } from './win31Help';
 import { ALL_ICONS } from './win31Icons';
 import { Minesweeper } from './win31Mine';
 import { Notepad } from './win31Notepad';
+import { Paintbrush } from './win31Paint';
+import { PrintManager } from './win31Print';
 import { Progman } from './win31Progman';
+import { Solitaire } from './win31Sol';
+import { Terminal } from './win31Terminal';
+import { Tutorial } from './win31Tutor';
+import { MediaPlayer, SoundRecorder } from './win31MediaApps';
+import { Packager } from './win31Packager';
+import { openPifEditor } from './win31PifEdit';
+import { Recorder } from './win31Recorder';
+import { WinSetup } from './win31Setup';
+import { DrWatson, RegEdit } from './win31RegEdit';
+import { SysEdit } from './win31SysEdit';
 import type { KeyLike } from './win31Types';
 import { AppDef, Content, Desktop, Frame, Menu, MouseEv } from './win31Wm';
+import { Write } from './win31Write';
 
 // ---------------------------------------------------------------- Task List
 
@@ -169,7 +186,7 @@ class ClipboardViewer implements Content {
       { label: '&File', items: [{ label: 'E&xit', id: 'exit' }] },
       { label: '&Edit', items: [{ label: '&Delete', id: 'delete', key: 'Del', grayed: !has }] },
       { label: '&Display', items: [{ label: '&Auto', id: 'auto', checked: true }, { sep: true }, { label: '&Text', grayed: !has }, { label: '&OEM Text', grayed: !has }] },
-      { label: '&Help', items: [{ label: '&Contents', grayed: true }, { sep: true }, { label: '&About Clipboard Viewer...', id: 'about' }] },
+      { label: '&Help', items: [{ label: '&Contents', id: 'help:CLIPBRD.HLP' }, { sep: true }, { label: '&About Clipboard Viewer...', id: 'about' }] },
     ];
   }
 
@@ -264,6 +281,37 @@ export const WIN_APPS: Record<string, AppDef> = {
   'CALC.EXE': { icon: 'calc', create: (ui) => new Calculator(ui).frame },
   'WINMINE.EXE': { icon: 'mine', create: (ui) => new Minesweeper(ui).frame },
   'CLIPBRD.EXE': { icon: 'clipbrd', create: (ui) => new ClipboardViewer(ui).frame },
+  'WRITE.EXE': { icon: 'write', create: (ui, args) => new Write(ui, args).frame },
+  'PBRUSH.EXE': { icon: 'pbrush', create: (ui, args) => new Paintbrush(ui, args).frame },
+  'CARDFILE.EXE': { icon: 'cardfile', create: (ui, args) => new Cardfile(ui, args).frame },
+  'CALENDAR.EXE': { icon: 'calendar', create: (ui, args) => new Calendar(ui, args).frame },
+  'TERMINAL.EXE': { icon: 'terminal', create: (ui, args) => new Terminal(ui, args).frame },
+  'SOL.EXE': { icon: 'sol', create: (ui) => new Solitaire(ui).frame },
+  'WINHELP.EXE': { icon: 'help', create: (ui, args) => new HelpViewer(ui, args).frame },
+  'WINTUTOR.EXE': { icon: 'tutor', create: (ui) => new Tutorial(ui).frame },
+  'MPLAYER.EXE': { icon: 'mplayer', create: (ui, args) => new MediaPlayer(ui, args).frame },
+  'SOUNDREC.EXE': { icon: 'soundrec', create: (ui, args) => new SoundRecorder(ui, args).frame },
+  'RECORDER.EXE': { icon: 'recorder', create: (ui, args) => new Recorder(ui, args).frame },
+  'PACKAGER.EXE': { icon: 'packager', create: (ui) => new Packager(ui).frame },
+  'SETUP.EXE': { icon: 'setup', create: (ui) => new WinSetup(ui).frame },
+  'SYSEDIT.EXE': { icon: 'sysedit', create: (ui) => new SysEdit(ui).frame },
+  'REGEDIT.EXE': { icon: 'regedit', create: (ui, args) => new RegEdit(ui, args).frame },
+  'DRWATSON.EXE': { icon: 'drwatson', create: (ui) => new DrWatson(ui).frame },
+  'PIFEDIT.EXE': {
+    icon: 'pif',
+    create: (ui, args) => {
+      openPifEditor(ui, args);
+      return null;
+    },
+  },
+  'PRINTMAN.EXE': { icon: 'printman', create: (ui) => new PrintManager(ui).frame },
+  'CHARMAP.EXE': {
+    icon: 'charmap',
+    create: (ui) => {
+      openCharmap(ui);
+      return null;
+    },
+  },
   'CLOCK.EXE': { icon: 'clock', create: (ui) => new Clock(ui).frame },
   'ICONGAL.EXE': { icon: 'pbrush', create: (ui) => new IconGallery(ui).frame },
 };

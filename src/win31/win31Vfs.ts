@@ -1,4 +1,10 @@
+import { encodeReg, REG_SEED } from './win31RegData';
+import { GORILLAS_BAS, GUESS_BAS, NIBBLES_BAS, SKYLINE_BAS } from './win31BasFiles';
+import { WALLPAPER_NAMES, wallpaper } from './win31Look';
+import { README_TEXT } from './win31Readme';
+import { defaultSettings, encodeTrm } from './win31TermSettings';
 import { FatDir, FatFile, FatVolume, Win31FloppyId } from './win31Types';
+import { encodeWri, markupDoc, wriBytes } from './win31WriteDoc';
 
 const NAME_OK = /^[A-Z0-9!#$%&'()\-@^_`{}~]+$/;
 
@@ -266,6 +272,9 @@ const WIN_INI_SEED = [
   'bmp=pbrush.exe ^.bmp',
   'wri=write.exe ^.wri',
   'rec=recorder.exe ^.rec',
+  'wav=soundrec.exe ^.wav',
+  'mid=mplayer.exe ^.mid',
+  'hlp=winhelp.exe ^.hlp',
   '',
   '[intl]',
   'sLanguage=enu',
@@ -419,6 +428,37 @@ function seedWindows(): FatDir {
     wbin('CALC.EXE', 43072),
     wbin('WINMINE.EXE', 27776),
     wbin('CLIPBRD.EXE', 18512),
+    ...WALLPAPER_NAMES.slice(1).map((n) => {
+      const b = wallpaper(n)!;
+      return wbin(n, 118 + (((b.w * 4 + 31) >> 5) << 2) * b.h);
+    }),
+    wbin('WRITE.EXE', 244976),
+    wbin('PBRUSH.EXE', 183376),
+    wbin('PBRUSH.DLL', 6766),
+    wbin('CARDFILE.EXE', 93184),
+    wbin('CALENDAR.EXE', 59824),
+    wbin('CHARMAP.EXE', 22016),
+    wbin('PRINTMAN.EXE', 43248),
+    wbin('TERMINAL.EXE', 148160),
+    wbin('WINHELP.EXE', 256192),
+    wbin('WINTUTOR.EXE', 124416),
+    wbin('WINTUTOR.DAT', 57356),
+    ...['WINHELP', 'PROGMAN', 'WINFILE', 'CONTROL', 'NOTEPAD', 'WRITE', 'PBRUSH', 'TERMINAL', 'CARDFILE', 'CALENDAR', 'CALC', 'CLOCK', 'SOL', 'WINMINE', 'PRINTMAN', 'CLIPBRD', 'CHARMAP'].map((n, i) => wbin(`${n}.HLP`, 14000 + ((i * 7919) % 60000))),
+    wbin('SOL.EXE', 180688),
+    wbin('MPLAYER.EXE', 33312),
+    wbin('SOUNDREC.EXE', 51305),
+    wbin('RECORDER.EXE', 39152),
+    wbin('RECORDER.DLL', 10414),
+    wbin('PACKAGER.EXE', 76480),
+    wbin('PIFEDIT.EXE', 55168),
+    wbin('SETUP.EXE', 422080),
+    wbin('SETUP.INF', 59167),
+    wbin('REGEDIT.EXE', 32336),
+    wbin('DRWATSON.EXE', 26864),
+    mkFile('REG.DAT', encodeReg(REG_SEED), { size: 2048 + Object.keys(REG_SEED).length * 96, ...WIN_DATE }),
+    wbin('CANYON.MID', 33883),
+    mkFile('BACKROOM.TRM', encodeTrm({ ...defaultSettings(), phone: '555-0199', baud: 2400, port: 'COM2' }), { size: 2192 }),
+    mkFile('README.WRI', encodeWri(markupDoc(README_TEXT)), { size: wriBytes(markupDoc(README_TEXT)), ...WIN_DATE }),
     wbin('DING.WAV', 11598),
     wbin('CHORD.WAV', 24982),
     wbin('CHIMES.WAV', 15920),
@@ -455,6 +495,7 @@ function seedWindows(): FatDir {
     ),
   ]);
   win.dirs['SYSTEM'] = addFiles(mkDir('SYSTEM', WIN_DATE.date, WIN_DATE.time), [
+    wbin('SYSEDIT.EXE', 18896),
     wbin('KRNL386.EXE', 75490),
     wbin('GDI.EXE', 220800),
     wbin('USER.EXE', 264016),
@@ -504,7 +545,10 @@ export function createSeedC(): FatVolume {
     bin('DELTREE.EXE', 11111),
     bin('DISPLAY.SYS', 15789),
     bin('DOSKEY.COM', 5861),
+    bin('DOSSHELL.EXE', 236378),
+    bin('DOSSHELL.VID', 9462),
     bin('EDIT.COM', 413),
+    bin('EDIT.HLP', 17898),
     bin('EMM386.EXE', 120926),
     bin('FDISK.EXE', 29336),
     bin('FORMAT.COM', 22974),
@@ -516,6 +560,13 @@ export function createSeedC(): FatVolume {
     bin('MORE.COM', 2618),
     bin('MOUSE.COM', 56408),
     bin('MOVE.EXE', 18009),
+    bin('MSAV.EXE', 172198),
+    bin('MSAV.HLP', 23891),
+    bin('MSD.EXE', 165864),
+    bin('QBASIC.EXE', 194309),
+    bin('QBASIC.HLP', 130881),
+    mkFile('GORILLA.BAS', GORILLAS_BAS, DOS_DATE),
+    mkFile('NIBBLES.BAS', NIBBLES_BAS, DOS_DATE),
     bin('MSCDEX.EXE', 25377),
     bin('RAMDRIVE.SYS', 5873),
     bin('SCANDISK.EXE', 124262),
@@ -554,6 +605,8 @@ export function createSeedC(): FatVolume {
   ]);
 
   root.dirs['DOCS'] = addFiles(mkDir('DOCS'), [
+    mkFile('GUESS.BAS', GUESS_BAS),
+    mkFile('SKYLINE.BAS', SKYLINE_BAS),
     mkFile(
       'LETTER.TXT',
       [
@@ -569,6 +622,19 @@ export function createSeedC(): FatVolume {
         '',
         'Write soon,',
         'M.',
+      ].join('\n')
+    ),
+    mkFile(
+      'BBSLIST.TXT',
+      [
+        'BULLETIN BOARDS TO TRY (2400 baud, 8-N-1)',
+        '',
+        'The Back Room    555-0199   one line, open all night',
+        'Night Owl BBS    555-0123   always engaged after nine',
+        '',
+        'In Terminal: Settings, Communications: 2400 baud, connector COM2.',
+        'Then Settings, Phone Number, and Phone, Dial.',
+        'Or open BACKROOM.TRM in the WINDOWS directory, which has it all set.',
       ].join('\n')
     ),
     mkFile(

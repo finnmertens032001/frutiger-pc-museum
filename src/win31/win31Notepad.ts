@@ -134,7 +134,7 @@ export class Notepad implements Content {
           { label: 'Find &Next', id: 'next', key: 'F3', grayed: !this.findWhat },
         ],
       },
-      { label: '&Help', items: [{ label: '&Contents', grayed: true }, { sep: true }, { label: '&About Notepad...', id: 'about' }] },
+      { label: '&Help', items: [{ label: '&Contents', id: 'help:NOTEPAD.HLP' }, { sep: true }, { label: '&About Notepad...', id: 'about' }] },
     ];
   }
 

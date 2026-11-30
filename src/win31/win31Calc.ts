@@ -327,7 +327,7 @@ export class Calculator implements Content {
     return [
       { label: '&Edit', items: [{ label: '&Copy', id: 'copy', key: 'Ctrl+C' }, { label: '&Paste', id: 'paste', key: 'Ctrl+V', grayed: !this.ui.clipboard }] },
       { label: '&View', items: [{ label: '&Scientific', id: 'sci', checked: this.calc.sci }, { label: 'S&tandard', id: 'std', checked: !this.calc.sci }] },
-      { label: '&Help', items: [{ label: '&Contents', grayed: true }, { sep: true }, { label: '&About Calculator...', id: 'about' }] },
+      { label: '&Help', items: [{ label: '&Contents', id: 'help:CALC.HLP' }, { sep: true }, { label: '&About Calculator...', id: 'about' }] },
     ];
   }
 

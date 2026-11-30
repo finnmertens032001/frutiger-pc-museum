@@ -1104,9 +1104,9 @@ export class FileMan implements Content {
       {
         label: '&Help',
         items: [
-          { label: '&Contents', grayed: true },
-          { label: '&Search for Help on...', grayed: true },
-          { label: '&How to Use Help', grayed: true },
+          { label: '&Contents', id: 'help:WINFILE.HLP' },
+          { label: '&Search for Help on...', id: 'help:search:WINFILE.HLP' },
+          { label: '&How to Use Help', id: 'help:how' },
           { sep: true },
           { label: '&About File Manager...', id: 'about' },
         ],
