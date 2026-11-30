@@ -1,4 +1,4 @@
-import type { Win31Engine } from './win31Engine';
+import { WIN31_BORDER_X, WIN31_BORDER_Y, type Win31Engine } from './win31Engine';
 import { TEXT_COLS, TEXT_ROWS } from './win31Screen';
 
 export const VGA_COLORS = [
@@ -124,7 +124,7 @@ function glyph(code: number, fg: number): HTMLCanvasElement {
   return c;
 }
 
-/** Paints the 80x25 text screen (720x400, 9x16 cells) onto the monitor's canvas. */
+/** Paints the 80x25 text screen (720x400, 9x16 cells, inside the overscan border) onto the monitor's canvas. */
 export function renderWin31Screen(ctx: CanvasRenderingContext2D, engine: Win31Engine): void {
   const w = engine.screenWidth;
   const h = engine.screenHeight;
@@ -134,6 +134,8 @@ export function renderWin31Screen(ctx: CanvasRenderingContext2D, engine: Win31En
   if (engine.bootPhase === 'off' || engine.bootPhase === 'warmup') return;
 
   const s = engine.screen;
+  ctx.save();
+  ctx.translate(WIN31_BORDER_X, WIN31_BORDER_Y);
   for (let y = 0; y < TEXT_ROWS; y++) {
     let runStart = 0;
     let runBg = -1;
@@ -161,4 +163,5 @@ export function renderWin31Screen(ctx: CanvasRenderingContext2D, engine: Win31En
     ctx.fillStyle = VGA_COLORS[fg || 7] ?? '#aaaaaa';
     ctx.fillRect(s.cx * CELL_W, s.cy * CELL_H + 13, CELL_W, 2);
   }
+  ctx.restore();
 }

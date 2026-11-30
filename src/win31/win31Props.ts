@@ -420,7 +420,7 @@ export function buildWin31StationProps(
   }
   screenGeo.computeVertexNormals();
   const crtShaderMat = createCrtShaderMaterial(screenTexture);
-  crtShaderMat.uniforms.uResY.value = 400;
+  crtShaderMat.uniforms.uResY.value = 432;
   crtShaderMat.uniforms.uScanlines.value = 0.46;
   const crtScreen = new THREE.Mesh(screenGeo, crtShaderMat);
   crtScreen.position.set(0, 0.022, 0.163);

@@ -21,8 +21,11 @@ import {
 import { createSeedC, createSeedFloppies, getDir, isBootable, mergeSeed, textSize, to83 } from './win31Vfs';
 
 export const WIN31_STORAGE_KEY = 'win31';
-export const WIN31_TEXT_W = 720;
-export const WIN31_TEXT_H = 400;
+/** VGA text mode is 720x400; the canvas adds the dark overscan border a CRT shows around it. */
+export const WIN31_BORDER_X = 24;
+export const WIN31_BORDER_Y = 16;
+export const WIN31_TEXT_W = 720 + WIN31_BORDER_X * 2;
+export const WIN31_TEXT_H = 400 + WIN31_BORDER_Y * 2;
 const SAVE_VERSION = 1;
 
 const BARE_CONFIG: BootConfig = {
