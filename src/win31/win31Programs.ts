@@ -261,6 +261,8 @@ export class FdiskProgram implements TextProgram {
   private page: 'menu' | 'create' | 'active' | 'delete' | 'info' | 'deleted' = 'menu';
   private choice = '1';
   private confirm = 'N';
+  private created = false;
+  private justCreated = false;
 
   constructor(
     private vol: FatVolume,
@@ -282,12 +284,19 @@ export class FdiskProgram implements TextProgram {
       else if (e.key === 'Enter') {
         this.page = (['create', 'active', 'delete', 'info'] as const)[Number(this.choice) - 1] ?? 'menu';
         this.confirm = 'N';
+        if (this.page === 'create' && this.hasDisk && !this.vol.formatted && !this.created) {
+          this.created = true;
+          this.justCreated = true;
+        } else {
+          this.justCreated = false;
+        }
       }
-    } else if (this.page === 'delete' && this.hasDisk && this.vol.formatted) {
+    } else if (this.page === 'delete' && this.hasDisk && (this.vol.formatted || this.created)) {
       if (/^[yn]$/i.test(e.key)) this.confirm = e.key.toUpperCase();
       else if (e.key === 'Enter') {
         if (this.confirm === 'Y') {
           this.deletePartition();
+          this.created = false;
           this.page = 'deleted';
         } else {
           this.page = 'menu';
@@ -301,7 +310,7 @@ export class FdiskProgram implements TextProgram {
     const B = 0x0f;
     s.fill(0, 0, 80, 25, ' ', A);
     s.cursorVisible = false;
-    const exists = this.hasDisk && this.vol.formatted;
+    const exists = this.hasDisk && (this.vol.formatted || this.created);
     const mb = Math.round(this.vol.totalBytes / 1048576);
     if (this.page === 'menu') {
       s.center(0, 'MS-DOS Version 6', A);
@@ -336,12 +345,19 @@ export class FdiskProgram implements TextProgram {
       s.text(30, 2, '1', B);
       if (exists) {
         s.text(4, 4, 'Partition  Status   Type    Volume Label  Mbytes   System   Usage', A);
-        s.text(4, 5, ` C: 1         A    PRI DOS   ${this.vol.label.padEnd(11)}   ${String(mb).padStart(5)}    FAT16     100%`, B);
+        s.text(4, 5, ` C: 1         A    PRI DOS   ${this.vol.label.padEnd(11)}   ${String(mb).padStart(5)}    ${this.vol.formatted ? 'FAT16  ' : 'UNKNOWN'}   100%`, B);
         s.text(4, 7, `Total disk space is ${String(mb).padStart(5)} Mbytes (1 Mbyte = 1048576 bytes)`, A);
       } else {
         s.text(4, 5, 'No partitions defined', B);
       }
-      if (this.page === 'create') s.text(4, 12, exists ? 'Primary DOS Partition already exists.' : 'No fixed disks present.', B);
+      if (this.page === 'create') {
+        const msg = !this.hasDisk
+          ? 'No fixed disks present.'
+          : this.justCreated
+            ? 'Primary DOS Partition created. Restart, then FORMAT C: /S from a startup disk.'
+            : 'Primary DOS Partition already exists.';
+        s.text(4, 12, msg, B);
+      }
       if (this.page === 'active') {
         s.text(4, 12, exists ? 'The only startable partition on Drive 1 is already set active.' : 'No partitions to make active.', B);
       }

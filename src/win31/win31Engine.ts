@@ -1,0 +1,658 @@
+import { BiosSetup, CMOS_DEFAULTS, drawPost, drawSysConfig, POST_END } from './win31Bios';
+import { EditProgram } from './win31Edit';
+import { DefragProgram, FdiskProgram, ScanDiskProgram } from './win31Programs';
+import { TextScreen } from './win31Screen';
+import { fmtDate, fmtTime, Proc, Shell } from './win31Shell';
+import {
+  BootConfig,
+  CmosSettings,
+  FatVolume,
+  KeyLike,
+  ShellHost,
+  SoundDevice,
+  TextProgram,
+  VolumeStatus,
+  Win31BootPhase,
+  Win31FloppyId,
+  Win31Saved,
+  Win31Settings,
+  Win31Sound,
+} from './win31Types';
+import { createSeedC, createSeedFloppies, getDir, isBootable, mergeSeed, textSize, to83 } from './win31Vfs';
+
+export const WIN31_STORAGE_KEY = 'win31';
+export const WIN31_TEXT_W = 720;
+export const WIN31_TEXT_H = 400;
+const SAVE_VERSION = 1;
+
+const BARE_CONFIG: BootConfig = {
+  bootDrive: 'C',
+  himem: false,
+  emm386: false,
+  dosHigh: false,
+  umb: false,
+  files: 8,
+  buffers: 15,
+  cdDriver: false,
+};
+
+const KNOWN_CONFIG_KEYS = ['STACKS', 'LASTDRIVE', 'SHELL', 'FCBS', 'COUNTRY', 'BREAK', 'NUMLOCK', 'INSTALL', 'SWITCHES', 'SET'];
+
+/** Reads CONFIG.SYS the way the boot does: which drivers load, and the messages for lines that fail. */
+export function parseConfigSys(
+  text: string,
+  drive: string,
+  exists: (path: string) => boolean
+): { cfg: BootConfig; messages: string[] } {
+  const cfg: BootConfig = { ...BARE_CONFIG, bootDrive: drive };
+  const messages: string[] = [];
+  text.split('\n').forEach((raw, i) => {
+    const line = raw.trim();
+    if (!line || /^REM\b/i.test(line) || line.startsWith(';')) return;
+    const dev = /^DEVICE(?:HIGH)?\s*=\s*(\S+)(.*)$/i.exec(line);
+    if (dev) {
+      const path = dev[1].toUpperCase();
+      if (!exists(path)) {
+        messages.push(`Bad or missing ${path}`, `Error in CONFIG.SYS line ${i + 1}`);
+      } else if (path.endsWith('HIMEM.SYS')) {
+        cfg.himem = true;
+      } else if (path.endsWith('EMM386.EXE')) {
+        if (cfg.himem) cfg.emm386 = true;
+        else messages.push('EMM386 not installed - XMS manager not present.');
+      } else if (/\/D:\S+/i.test(dev[2])) {
+        cfg.cdDriver = true;
+      }
+      return;
+    }
+    const kv = /^(\w+)\s*=\s*(.*)$/.exec(line);
+    const key = kv ? kv[1].toUpperCase() : '';
+    const val = kv ? kv[2].toUpperCase() : '';
+    if (key === 'DOS') {
+      if (val.includes('HIGH')) cfg.dosHigh = true;
+      if (val.includes('UMB')) cfg.umb = true;
+    } else if (key === 'FILES') {
+      cfg.files = parseInt(val, 10) || 8;
+    } else if (key === 'BUFFERS') {
+      cfg.buffers = parseInt(val, 10) || 15;
+    } else if (!KNOWN_CONFIG_KEYS.includes(key)) {
+      messages.push('Unrecognized command in CONFIG.SYS', `Error in CONFIG.SYS line ${i + 1}`);
+    }
+  });
+  return { cfg, messages };
+}
+
+function defaultStorage(): Storage | null {
+  try {
+    return typeof window !== 'undefined' && window.localStorage ? window.localStorage : null;
+  } catch {
+    return null;
+  }
+}
+
+type HaltKind = 'nonsystem' | 'missing_os' | 'no_boot' | 'no_shell';
+
+const HALT_TEXT: Record<HaltKind, string> = {
+  nonsystem: 'Non-System disk or disk error\nReplace and strike any key when ready\n',
+  missing_os: 'Missing operating system\n',
+  no_boot: 'DISK BOOT FAILURE, INSERT SYSTEM DISK AND PRESS ENTER\n',
+  no_shell: 'Bad or missing Command Interpreter\n',
+};
+
+/** The 486 DX2-66: power and boot state machine, CMOS, disks, and the MS-DOS session. */
+export class Win31Engine implements ShellHost {
+  public screen = new TextScreen();
+  public shell: Shell;
+  public bootPhase: Win31BootPhase = 'off';
+  public haltKind: HaltKind | null = null;
+  public dirty = true;
+  public cursorOn = true;
+  public screenWidth = WIN31_TEXT_W;
+  public screenHeight = WIN31_TEXT_H;
+
+  public c: FatVolume;
+  public floppies: Record<Win31FloppyId, FatVolume>;
+  public inserted: Win31FloppyId | null;
+  public cmos: CmosSettings;
+  public settings: Win31Settings;
+
+  public caps = false;
+  public num = true;
+  public scrollLock = false;
+  public hddLed = 0;
+  public fddLed = 0;
+  public onSound?: (kind: Win31Sound) => void;
+
+  private t = 0;
+  private blink = 0;
+  private setup: BiosSetup | null = null;
+  private cfg: BootConfig = { ...BARE_CONFIG };
+  private cdAssigned = false;
+  private saveIn = -1;
+  private bootStage = false;
+  private f5 = false;
+  private delPressed = false;
+  private warm = false;
+  private beeped = false;
+
+  constructor(
+    autostart = true,
+    private storage: Storage | null = defaultStorage(),
+    private clock: () => number = Date.now
+  ) {
+    const saved = this.load();
+    this.c = saved.c;
+    this.floppies = saved.floppies;
+    this.inserted = saved.inserted;
+    this.cmos = saved.cmos;
+    this.settings = saved.settings;
+    this.shell = new Shell(this.screen, this);
+    if (autostart) {
+      // Shown already switched on in the hall: run the boot without its delays.
+      this.startBoot();
+      if (this.bootPhase === 'dos') this.shell.drain();
+    }
+  }
+
+  // ---------------------------------------------------------------- persistence
+
+  private load(): Win31Saved {
+    const fresh = (): Win31Saved => ({
+      version: SAVE_VERSION,
+      c: createSeedC(),
+      floppies: createSeedFloppies(),
+      inserted: null,
+      cmos: { ...CMOS_DEFAULTS },
+      settings: { turbo: true, sound: 'sb16', brightness: 1.0, contrast: 1.05 },
+    });
+    try {
+      const raw = this.storage?.getItem(WIN31_STORAGE_KEY);
+      if (raw) {
+        const s = JSON.parse(raw) as Partial<Win31Saved>;
+        if (s.c && s.floppies) {
+          const f = fresh();
+          if ((s.version ?? 0) < SAVE_VERSION) mergeSeed(s.c.root, f.c.root);
+          return {
+            version: SAVE_VERSION,
+            c: s.c,
+            floppies: { ...f.floppies, ...s.floppies },
+            inserted: s.inserted ?? null,
+            cmos: { ...f.cmos, ...s.cmos },
+            settings: { ...f.settings, ...s.settings },
+          };
+        }
+      }
+    } catch {
+      // fall through to a factory-fresh machine
+    }
+    return fresh();
+  }
+
+  public persist(): void {
+    this.saveIn = -1;
+    const data: Win31Saved = {
+      version: SAVE_VERSION,
+      c: this.c,
+      floppies: this.floppies,
+      inserted: this.inserted,
+      cmos: this.cmos,
+      settings: this.settings,
+    };
+    try {
+      this.storage?.setItem(WIN31_STORAGE_KEY, JSON.stringify(data));
+    } catch {
+      // storage full or unavailable: keep running from memory
+    }
+  }
+
+  public static clearStorage(storage: Storage | null = defaultStorage()): void {
+    try {
+      storage?.removeItem(WIN31_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+  }
+
+  // ---------------------------------------------------------------- ShellHost
+
+  public volume(drive: string): { vol: FatVolume | null; status: VolumeStatus; kind: 'hdd' | 'fdd' | 'cd' } {
+    if (drive === 'A') {
+      if (!this.cmos.floppyA) return { vol: null, status: 'invalid', kind: 'fdd' };
+      const v = this.inserted ? this.floppies[this.inserted] : null;
+      if (!v) return { vol: null, status: 'notready', kind: 'fdd' };
+      return v.formatted ? { vol: v, status: 'ok', kind: 'fdd' } : { vol: null, status: 'unformatted', kind: 'fdd' };
+    }
+    if (drive === 'B') {
+      return { vol: null, status: this.cmos.floppyB ? 'notready' : 'invalid', kind: 'fdd' };
+    }
+    if (drive === 'C') {
+      if (!this.cmos.hardDisk) return { vol: null, status: 'invalid', kind: 'hdd' };
+      return this.c.formatted ? { vol: this.c, status: 'ok', kind: 'hdd' } : { vol: null, status: 'unformatted', kind: 'hdd' };
+    }
+    if (drive === 'D' && this.cdAssigned) return { vol: null, status: 'notready', kind: 'cd' };
+    return { vol: null, status: 'invalid', kind: 'hdd' };
+  }
+
+  public rawVolume(drive: string): FatVolume | null {
+    if (drive === 'A') return this.cmos.floppyA && this.inserted ? this.floppies[this.inserted] : null;
+    if (drive === 'C') return this.cmos.hardDisk ? this.c : null;
+    return null;
+  }
+
+  private baseClock(): number {
+    const d = new Date(this.clock());
+    d.setFullYear(1994);
+    return d.getTime();
+  }
+
+  /** The PC's clock: today's month, day and time, in 1994, plus whatever DATE, TIME or SETUP changed. */
+  public now(): Date {
+    return new Date(this.baseClock() + this.cmos.clockOffsetMs);
+  }
+
+  public setNow(d: Date): void {
+    this.cmos.clockOffsetMs = d.getTime() - this.baseClock();
+    this.changed();
+  }
+
+  public sound(kind: Win31Sound): void {
+    if (kind === 'hdd_seek') this.hddLed = 0.18;
+    if (kind === 'fdd_seek') this.fddLed = 0.4;
+    this.onSound?.(kind);
+  }
+
+  public changed(): void {
+    this.saveIn = 0.6;
+  }
+
+  public slow(): number {
+    return this.settings.turbo ? 1 : 2.2;
+  }
+
+  public config(): BootConfig {
+    return this.cfg;
+  }
+
+  public assignCdrom(): boolean {
+    if (!this.cfg.cdDriver) return false;
+    this.cdAssigned = true;
+    return true;
+  }
+
+  private resolveFile(raw: string) {
+    const ref = this.shell.parsePath(raw);
+    const v = this.volume(ref.drive);
+    const name = to83(ref.parts[ref.parts.length - 1] ?? '');
+    const dir = v.vol ? getDir(v.vol.root, ref.parts.slice(0, -1)) : null;
+    return dir && name && v.vol ? { dir, name, kind: v.kind } : null;
+  }
+
+  public program(name: string, args: string): TextProgram | null {
+    if (name === 'EDIT') {
+      return new EditProgram(
+        {
+          load: (path) => {
+            const r = this.resolveFile(path);
+            if (!r) return undefined;
+            this.sound(r.kind === 'fdd' ? 'fdd_seek' : 'hdd_seek');
+            return r.dir.files[r.name]?.content ?? null;
+          },
+          save: (path, content) => {
+            const r = this.resolveFile(path);
+            if (!r || r.dir.dirs[r.name]) return false;
+            const now = this.now();
+            r.dir.files[r.name] = {
+              name: r.name,
+              content,
+              size: textSize(content),
+              attr: 'A',
+              date: fmtDate(now),
+              time: fmtTime(now),
+            };
+            this.sound(r.kind === 'fdd' ? 'fdd_seek' : 'hdd_seek');
+            this.changed();
+            return true;
+          },
+          beep: () => this.sound('beep'),
+        },
+        args
+      );
+    }
+    if (name === 'FDISK') {
+      return new FdiskProgram(this.c, this.cmos.hardDisk, () => {
+        this.c.formatted = false;
+        this.c.label = '';
+        this.changed();
+      });
+    }
+    const m = /([A-Za-z]):/.exec(args);
+    const drive = m ? m[1].toUpperCase() : this.shell.drive;
+    const v = this.volume(drive);
+    if (v.status !== 'ok' || !v.vol || v.kind === 'cd') {
+      this.shell.out('Invalid drive specification\n');
+      return null;
+    }
+    const activity = () => this.sound(v.kind === 'fdd' ? 'fdd_seek' : 'hdd_seek');
+    return name === 'DEFRAG' ? new DefragProgram(drive, v.vol, activity) : new ScanDiskProgram(drive, v.vol, activity);
+  }
+
+  // ---------------------------------------------------------------- hardware
+
+  public get powered(): boolean {
+    return this.bootPhase !== 'off';
+  }
+
+  public powerToggle(): void {
+    if (this.bootPhase === 'off') {
+      this.bootPhase = 'warmup';
+      this.t = 0;
+      this.warm = false;
+      this.beeped = false;
+      this.delPressed = false;
+      this.num = true;
+      this.screen.clear(0x07);
+      this.sound('power_on');
+      this.sound('hdd_spinup');
+    } else {
+      this.shell.stop();
+      this.bootPhase = 'off';
+      this.setup = null;
+      this.cdAssigned = false;
+      this.hddLed = this.fddLed = 0;
+      this.sound('power_off');
+      this.persist();
+    }
+    this.dirty = true;
+  }
+
+  private restart(warm: boolean): void {
+    if (this.bootPhase === 'off') return;
+    this.shell.stop();
+    this.setup = null;
+    this.cdAssigned = false;
+    this.bootPhase = 'post';
+    this.t = 0;
+    this.warm = warm;
+    this.beeped = false;
+    this.delPressed = false;
+    this.dirty = true;
+  }
+
+  /** The case reset button: a cold restart through the full POST. */
+  public pressReset(): void {
+    this.sound('switch');
+    this.restart(false);
+  }
+
+  public toggleTurbo(): void {
+    this.settings.turbo = !this.settings.turbo;
+    this.sound('switch');
+    this.changed();
+  }
+
+  public setSoundDevice(dev: SoundDevice): void {
+    this.settings.sound = dev;
+    this.changed();
+  }
+
+  public insertFloppy(id: Win31FloppyId): void {
+    if (this.inserted === id) return;
+    this.inserted = id;
+    this.shell.cwd['A'] = [];
+    this.sound('floppy_insert');
+    this.changed();
+  }
+
+  public ejectFloppy(): void {
+    if (!this.inserted) return;
+    this.inserted = null;
+    this.shell.cwd['A'] = [];
+    this.sound('floppy_eject');
+    this.changed();
+  }
+
+  public adjustPicture(kind: 'brightness' | 'contrast'): void {
+    const steps = [0.7, 0.85, 1.0, 1.15, 1.3];
+    const cur = this.settings[kind];
+    const idx = steps.findIndex((s) => s > cur + 0.01);
+    this.settings[kind] = steps[idx < 0 ? 0 : idx] ?? 1.0;
+    this.sound('switch');
+    this.changed();
+  }
+
+  // ---------------------------------------------------------------- boot
+
+  private halt(kind: HaltKind): void {
+    this.bootPhase = 'halt';
+    this.haltKind = kind;
+    this.screen.cursorVisible = true;
+    this.screen.write(HALT_TEXT[kind]);
+  }
+
+  private startBoot(): void {
+    this.haltKind = null;
+    this.bootPhase = 'dos';
+    for (const d of this.cmos.bootAFirst ? ['A', 'C'] : ['C', 'A']) {
+      if (d === 'A') {
+        if (!this.cmos.floppyA || !this.inserted) continue;
+        const v = this.floppies[this.inserted];
+        this.sound('fdd_seek');
+        if (!isBootable(v)) this.halt('nonsystem');
+        else this.bootDos('A', v);
+        return;
+      }
+      if (!this.cmos.hardDisk) continue;
+      if (!isBootable(this.c)) this.halt('missing_os');
+      else this.bootDos('C', this.c);
+      return;
+    }
+    this.halt('no_boot');
+  }
+
+  private bootDos(drive: string, vol: FatVolume): void {
+    if (!vol.root.files['COMMAND.COM']) {
+      this.halt('no_shell');
+      return;
+    }
+    this.shell = new Shell(this.screen, this);
+    this.shell.drive = drive;
+    this.cdAssigned = false;
+    this.shell.start(this.dosBoot(drive, vol));
+  }
+
+  private *dosBoot(drive: string, vol: FatVolume): Proc {
+    const sh = this.shell;
+    const disk = drive === 'A' ? 'fdd' : 'hdd';
+    const banner = '\n\nMicrosoft(R) MS-DOS(R) Version 6.22\n             (C)Copyright Microsoft Corp 1981-1994.\n';
+    this.bootStage = true;
+    this.f5 = false;
+    this.cfg = { ...BARE_CONFIG, bootDrive: drive };
+    sh.out('Starting MS-DOS...\n\n');
+    yield { kind: 'delay', sec: 1.8, disk };
+    this.bootStage = false;
+    sh.env = { COMSPEC: `${drive}:\\COMMAND.COM`, PATH: '', PROMPT: '$N$G' };
+    if (this.f5) {
+      sh.out('MS-DOS is bypassing your CONFIG.SYS and AUTOEXEC.BAT files.\n');
+      sh.env['PATH'] = `${drive}:\\DOS`;
+      sh.env['PROMPT'] = '$P$G';
+      yield { kind: 'delay', sec: 0.5, disk };
+      sh.out(banner);
+      return;
+    }
+    const config = vol.root.files['CONFIG.SYS'];
+    if (config) {
+      const parsed = parseConfigSys(config.content, drive, (path) => {
+        const ref = sh.parsePath(path);
+        const v = this.volume(ref.drive).vol;
+        const dir = v ? getDir(v.root, ref.parts.slice(0, -1)) : null;
+        return !!dir?.files[ref.parts[ref.parts.length - 1] ?? ''];
+      });
+      this.cfg = parsed.cfg;
+      if (parsed.cfg.himem) {
+        sh.out('HIMEM is testing extended memory...');
+        yield { kind: 'delay', sec: 0.9 };
+        sh.out('done.\n');
+      }
+      if (parsed.cfg.emm386) {
+        yield { kind: 'delay', sec: 0.3, disk };
+        sh.out(
+          '\nMICROSOFT Expanded Memory Manager 386  Version 4.49\nCopyright Microsoft Corporation 1986, 1994\n\nEMM386 successfully installed.\n\n'
+        );
+      }
+      for (const m of parsed.messages) sh.out(`${m}\n`);
+      if (parsed.cfg.cdDriver) {
+        yield { kind: 'delay', sec: 0.5, disk };
+        sh.out('ATAPI CD-ROM Device Driver  Version 1.20\n  Device Name : MSCD001\n  Number of drives : 1\n\n');
+      }
+    }
+    yield { kind: 'delay', sec: 0.4, disk };
+    const auto = vol.root.files['AUTOEXEC.BAT'];
+    if (auto) {
+      yield* sh.runBatch(auto, '', 'AUTOEXEC');
+    } else {
+      yield* sh.cmdDate('');
+      yield* sh.cmdTime('');
+      sh.out(banner);
+    }
+  }
+
+  // ---------------------------------------------------------------- frame
+
+  public tick(dt: number): void {
+    if (this.saveIn >= 0) {
+      this.saveIn -= dt;
+      if (this.saveIn < 0) this.persist();
+    }
+    if (this.bootPhase === 'off') return;
+
+    this.blink += dt;
+    if (this.blink >= 0.27) {
+      this.blink = 0;
+      this.cursorOn = !this.cursorOn;
+      if (this.screen.cursorVisible) this.dirty = true;
+    }
+    this.hddLed = Math.max(0, this.hddLed - dt);
+    this.fddLed = Math.max(0, this.fddLed - dt);
+    if (this.shell.diskBusy === 'hdd') this.hddLed = 0.12;
+    if (this.shell.diskBusy === 'fdd') this.fddLed = 0.2;
+
+    switch (this.bootPhase) {
+      case 'warmup':
+        this.t += dt;
+        if (this.t >= 1.1) {
+          this.bootPhase = 'post';
+          this.t = 0;
+        }
+        break;
+      case 'post': {
+        this.t += dt / (this.settings.turbo ? 1 : 1.5);
+        if (!this.beeped && this.t > 2.1) {
+          this.beeped = true;
+          this.sound('post_beep');
+        }
+        if (this.delPressed && this.t > 0.6) {
+          this.setup = new BiosSetup(this.cmos, this.now());
+          this.bootPhase = 'setup';
+          break;
+        }
+        drawPost(this.screen, {
+          t: this.t,
+          warm: this.warm,
+          turbo: this.settings.turbo,
+          cmos: this.cmos,
+          delPressed: this.delPressed,
+        });
+        if (this.t >= POST_END) {
+          drawSysConfig(this.screen, this.cmos);
+          this.bootPhase = 'sysconfig';
+          this.t = 0;
+        }
+        break;
+      }
+      case 'sysconfig':
+        this.t += dt;
+        if (this.t >= 1.4) this.startBoot();
+        break;
+      case 'setup': {
+        const su = this.setup;
+        if (!su) break;
+        if (su.result) {
+          if (su.result === 'write') {
+            this.cmos = { ...su.work, clockOffsetMs: this.cmos.clockOffsetMs };
+            this.setNow(su.date);
+            this.persist();
+          }
+          this.restart(false);
+        } else if (su.dirty) {
+          su.draw(this.screen);
+          su.dirty = false;
+        }
+        break;
+      }
+      case 'dos':
+        this.shell.tick(dt);
+        break;
+      default:
+        break;
+    }
+    if (this.screen.dirty) {
+      this.screen.dirty = false;
+      this.dirty = true;
+    }
+  }
+
+  public get wantsEscape(): boolean {
+    return this.bootPhase === 'setup' || (this.bootPhase === 'dos' && (this.shell.program?.wantsEscape ?? false));
+  }
+
+  public onKeyDown(e: KeyLike): boolean {
+    if (this.bootPhase === 'off') return false;
+    if (e.code === 'CapsLock') this.caps = !this.caps;
+    else if (e.code === 'NumLock') this.num = !this.num;
+    else if (e.code === 'ScrollLock') this.scrollLock = !this.scrollLock;
+    if (e.ctrlKey && e.altKey && e.key === 'Delete') {
+      this.restart(true);
+      return true;
+    }
+    const modifier = ['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'NumLock', 'ScrollLock'].includes(e.key);
+    switch (this.bootPhase) {
+      case 'post':
+        if (e.key === 'Delete') this.delPressed = true;
+        break;
+      case 'setup':
+        this.setup?.onKey(e);
+        break;
+      case 'halt':
+        if (!modifier && (this.haltKind === 'nonsystem' || this.haltKind === 'no_boot')) {
+          this.screen.write('\n');
+          this.startBoot();
+        }
+        break;
+      case 'dos':
+        if (this.bootStage && e.key === 'F5') this.f5 = true;
+        this.shell.onKey(e);
+        break;
+      default:
+        break;
+    }
+    this.dirty = true;
+    return true;
+  }
+
+  /** A short label for the heads-up display. */
+  public statusText(): string {
+    switch (this.bootPhase) {
+      case 'off':
+        return 'Powered off';
+      case 'warmup':
+      case 'post':
+      case 'sysconfig':
+        return 'BIOS self test';
+      case 'setup':
+        return 'BIOS SETUP';
+      case 'halt':
+        return 'Boot failure';
+      default:
+        return this.shell.program ? 'MS-DOS program' : 'MS-DOS 6.22 prompt';
+    }
+  }
+}
