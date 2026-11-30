@@ -297,7 +297,8 @@ export class QBasicProgram extends EditProgram {
   public override tick(dt: number): void {
     if (this.mode !== 'run') return;
     if (this.native) {
-      this.native.tick(dt);
+      // the games run at the speed of the processor
+      this.native.tick(dt / this.qio.slow());
       if (this.native.done) this.toEditor();
       else if (this.native.dirty) this.dirty = true;
       return;

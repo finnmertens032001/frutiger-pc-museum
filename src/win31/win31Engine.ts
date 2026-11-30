@@ -23,6 +23,7 @@ import {
 import { createSeedC, createSeedFloppies, freeBytes, getDir, isBootable, mergeSeed, textSize, to83 } from './win31Vfs';
 import { DosShellProgram, MsavProgram, MsdProgram } from './win31DosTools';
 import { QBasicProgram } from './win31QBasic';
+import { faultMenu, gpf, hang, victim } from './win31Faults';
 import { Desktop, SCREEN_H, SCREEN_W, WinSys } from './win31Wm';
 
 export const WIN31_STORAGE_KEY = 'win31';
@@ -232,7 +233,83 @@ export class Win31Engine implements ShellHost, WinSys {
 
   /** The text screen on show: the boot-time one, or the MS-DOS prompt opened from Windows. */
   public get activeScreen(): TextScreen {
-    return this.box?.screen ?? this.screen;
+    return this.cad ? this.cadScreen : (this.box?.screen ?? this.screen);
+  }
+
+  // ---------------------------------------------------------------- Windows failures
+
+  /** The blue Ctrl+Alt+Del screen of Windows 3.1: 'hung' when a program has stopped responding, 'idle' when none has. */
+  public cad: 'hung' | 'idle' | null = null;
+  private cadScreen = new TextScreen();
+  private faultT = 0;
+
+  public get randomFaults(): boolean {
+    return this.settings.faults !== false;
+  }
+
+  public setRandomFaults(on: boolean): void {
+    this.settings.faults = on;
+    this.changed();
+  }
+
+  /** Ctrl+Alt+Del. In Windows the first press shows the blue screen and the second restarts the computer. */
+  public ctrlAltDel(): void {
+    if (this.bootPhase === 'off') return;
+    const d = this.desktop;
+    if (this.bootPhase !== 'windows' || this.winStage !== 'run' || !d || this.box || this.cad) {
+      this.cad = null;
+      this.restart(true);
+      return;
+    }
+    this.cad = d.hung ? 'hung' : 'idle';
+    const s = this.cadScreen;
+    s.clear(0x1f);
+    s.cursorVisible = false;
+    const name = d.hung ? d.hung.title : '';
+    s.fill(0, 4, 80, 1, ' ', 0x1f);
+    s.center(4, ` ${name || 'Windows'} `, 0x71);
+    const lines = d.hung
+      ? ['This Windows application has stopped responding to the system.', '', '*  Press ESC to cancel and return to Windows.', '*  Press ENTER to close this application that is not responding.', '   You will lose any unsaved information in this application.', '*  Press CTRL+ALT+DEL again to restart your computer. You will', '   lose any unsaved information in all applications.']
+      : ['Although you can use CTRL+ALT+DEL to quit an application that has', 'stopped responding to the system, there is no application in this', 'state.', '', 'To quit an application, use the application\u2019s quit or exit command,', 'or choose the Close command from the Control menu.', '', '*  Press any key to return to Windows.', '*  Press CTRL+ALT+DEL again to restart your computer. You will', '   lose any unsaved information in all applications.'];
+    lines.forEach((l, i) => s.text(8, 6 + i, l, 0x1f));
+    s.center(18, d.hung ? 'Press ENTER to close the application, ESC to cancel' : 'Press any key to continue _', 0x1f);
+    this.gfx = 'none';
+    this.blackout = 0.3;
+    this.dirty = true;
+  }
+
+  private cadKey(e: KeyLike): void {
+    const d = this.desktop;
+    const was = this.cad;
+    if (was === 'hung' && e.key !== 'Escape' && e.key !== 'Enter') return;
+    this.cad = null;
+    this.gfx = 'desktop';
+    this.blackout = 0.3;
+    if (d && was === 'hung' && e.key === 'Enter' && d.hung) d.kill(d.hung);
+    d?.invalidate();
+    this.dirty = true;
+  }
+
+  /** The service menu on the hardware panel: sets off failures on purpose. */
+  public openFaultMenu(): boolean {
+    const d = this.desktop;
+    if (this.bootPhase !== 'windows' || this.winStage !== 'run' || !d || this.box || this.cad || d.hung) return false;
+    faultMenu(d, () => this.rng(), this.randomFaults, (on) => this.setRandomFaults(on));
+    return true;
+  }
+
+  /** Now and then a running program fails by itself: rarely, and never in the first minutes. */
+  private rollFault(dt: number): void {
+    const d = this.desktop;
+    if (!d || !this.randomFaults) return;
+    this.faultT += dt;
+    if (this.faultT < 300) return;
+    this.faultT = 240;
+    const f = victim(d);
+    if (!f || f === d.shellFrame || d.isBusy || d.hung || d.host.active?.dialog) return;
+    const roll = this.rng();
+    if (roll < 0.03) gpf(d, () => this.rng(), f);
+    else if (roll < 0.04) hang(d, f);
   }
 
   // ---------------------------------------------------------------- persistence
@@ -521,6 +598,8 @@ export class Win31Engine implements ShellHost, WinSys {
   }
 
   private endWindows(): void {
+    this.cad = null;
+    this.faultT = 0;
     this.desktop = null;
     this.box = null;
     this.gfx = 'none';
@@ -584,7 +663,9 @@ export class Win31Engine implements ShellHost, WinSys {
           if (this.box?.shell.diskBusy === 'fdd') this.fddLed = 0.2;
           break;
         }
+        if (this.cad) break;
         d.tick(dt);
+        this.rollFault(dt);
         if (d.dirty) {
           d.dirty = false;
           this.dirty = true;
@@ -999,7 +1080,11 @@ export class Win31Engine implements ShellHost, WinSys {
     else if (e.code === 'NumLock') this.num = !this.num;
     else if (e.code === 'ScrollLock') this.scrollLock = !this.scrollLock;
     if (e.ctrlKey && e.altKey && e.key === 'Delete') {
-      this.restart(true);
+      this.ctrlAltDel();
+      return true;
+    }
+    if (this.cad) {
+      if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) this.cadKey(e);
       return true;
     }
     const modifier = ['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'NumLock', 'ScrollLock'].includes(e.key);

@@ -51,6 +51,8 @@ export interface CmosSettings {
 
 export interface Win31Settings {
   turbo: boolean;
+  /** Windows programs fail by themselves now and then, as they did. */
+  faults?: boolean;
   sound: SoundDevice;
   brightness: number;
   contrast: number;

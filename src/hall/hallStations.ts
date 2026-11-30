@@ -968,6 +968,7 @@ export function buildAllHallStations(
             { id: 'floppy', label: 'Drive A:', value: disk ? disk.subtitle : 'Empty' },
             { id: 'sound', label: 'Sound', value: engine.settings.sound === 'sb16' ? 'Sound Blaster 16' : 'PC speaker only' },
             { id: 'autowin', label: 'Start Windows', value: engine.winAutostart ? 'At power-on' : 'By typing WIN' },
+            ...(engine.bootPhase === 'windows' ? [{ id: 'cad', label: 'Ctrl+Alt+Del', value: 'Press' }, { id: 'faults', label: 'Service menu', value: engine.randomFaults ? 'Faults: now and then' : 'Faults: on request' }] : []),
             { id: 'factory', label: 'Reset to factory', value: '' },
           ];
         },
@@ -976,6 +977,8 @@ export function buildAllHallStations(
           else if (id === 'sound') engine.setSoundDevice(engine.settings.sound === 'sb16' ? 'speaker' : 'sb16');
           else if (id === 'autowin') engine.setWinAutostart(!engine.winAutostart);
           else if (id === 'factory') factoryReset();
+          else if (id === 'cad') engine.ctrlAltDel();
+          else if (id === 'faults') engine.openFaultMenu();
           else hardware(id);
           onSync();
         },
