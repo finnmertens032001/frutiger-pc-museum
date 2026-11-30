@@ -444,7 +444,7 @@ describe('Character Map', () => {
     const d = dlg(ui, 'Character Map');
     expect(ui.tasks().map((f) => f.title)).toContain('Character Map');
     press(d, 'select');
-    d.ctl('grid').click!(17 * 9 + 5, 18 * 6 + 5); // row 6, column 9: 32 + 6*32 + 9 = 233, e-acute
+    d.ctl('grid').click!(15 * 9 + 5, 18 * 6 + 5); // row 6, column 9: 32 + 6*32 + 9 = 233, e-acute
     press(d, 'select');
     expect(d.ctl('copy').value).toBe('A\u00e9');
     press(d, 'copybtn');

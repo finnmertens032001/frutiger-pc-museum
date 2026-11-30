@@ -5,7 +5,7 @@ import type { Desktop } from './win31Wm';
 
 const COLS = 32;
 const ROWS = 7;
-const CELL_W = 17;
+const CELL_W = 15;
 const CELL_H = 18;
 
 /** Windows code page 1252 for 128-159; the rest of 32-255 matches Unicode. */
@@ -37,7 +37,7 @@ export function openCharmap(ui: Desktop): Dialog {
       { t: 'label', x: 10, y: 13, text: '&Font:' },
       { t: 'combo', id: 'font', x: 50, y: 10, w: 170, items: FACE_NAMES, sel: 0 },
       { t: 'label', x: 240, y: 13, text: 'Ch&aracters to Copy:' },
-      { t: 'edit', id: 'copy', x: 366, y: 10, w: 188, value: '', max: 40 },
+      { t: 'edit', id: 'copy', x: 366, y: 10, w: 130, value: '', max: 40 },
       {
         t: 'custom',
         id: 'grid',

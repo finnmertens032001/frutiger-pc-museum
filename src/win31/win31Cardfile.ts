@@ -469,7 +469,7 @@ export class Cardfile implements Content {
     const d = new Dialog(this.ui, {
       title: 'Autodial',
       w: 330,
-      h: 196,
+      h: 140,
       focus: 'num',
       ctls: [
         { t: 'label', x: 10, y: 15, text: '&Number:' },

@@ -79,7 +79,7 @@ export class Write implements Content {
     args: string
   ) {
     const k = ui.host.frames.filter((f) => f.title.startsWith('Write')).length % 5;
-    this.frame = new Frame(this, { icon: 'write', x: 16 + k * 20, y: 16 + k * 20, w: 600, h: 400, minW: 280, minH: 160 });
+    this.frame = new Frame(this, { icon: 'write', x: 4 + k * 6, y: 10 + k * 20, w: 626, h: 400, minW: 280, minH: 160 });
     this.retitle();
     if (args.trim()) this.load(ui.fullPath(args.trim()));
   }
