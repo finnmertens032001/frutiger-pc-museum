@@ -292,7 +292,9 @@ export class Minesweeper implements Content {
     [...text].forEach((ch, i) => {
       const bits = ch === '-' ? 0x01 : SEG[Number(ch)];
       const dx = x + 2 + i * 13;
-      const seg = (bit: number, sx: number, sy: number, w: number, h: number) => g.fill(dx + sx, y + sy, w, h, bits & bit ? C.red : C.maroon);
+      const seg = (bit: number, sx: number, sy: number, w: number, h: number) => {
+        if (bits & bit) g.fill(dx + sx, y + sy, w, h, C.red);
+      };
       seg(0x40, 2, 2, 7, 2);
       seg(0x20, 9, 3, 2, 8);
       seg(0x10, 9, 13, 2, 8);
