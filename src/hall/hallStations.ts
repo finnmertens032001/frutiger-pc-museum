@@ -851,7 +851,7 @@ export function buildAllHallStations(
     } else if (meta.id === 'win31') {
       let engine = new Win31Engine(true);
       const wire = (en: Win31Engine) => {
-        en.onSound = (kind) => playWin31Sound(kind);
+        en.onSound = (kind, arg) => playWin31Sound(kind, arg);
         if (import.meta.env.DEV) (window as unknown as { __win31?: Win31Engine }).__win31 = en;
         if (import.meta.env.DEV) (window as unknown as { __win31Canvas?: () => HTMLCanvasElement }).__win31Canvas = () => canvas;
       };

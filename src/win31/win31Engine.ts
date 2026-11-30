@@ -137,7 +137,7 @@ export class Win31Engine implements ShellHost, WinSys {
   public scrollLock = false;
   public hddLed = 0;
   public fddLed = 0;
-  public onSound?: (kind: Win31Sound) => void;
+  public onSound?: (kind: Win31Sound, arg?: string) => void;
 
   private t = 0;
   private blink = 0;
@@ -288,12 +288,12 @@ export class Win31Engine implements ShellHost, WinSys {
     this.changed();
   }
 
-  public sound(kind: Win31Sound): void {
+  public sound(kind: Win31Sound, arg?: string): void {
     // without the Sound Blaster, Windows sounds come out of the PC speaker as a plain beep
     if (this.settings.sound !== 'sb16' && ['ding', 'chord', 'chimes', 'tada'].includes(kind)) kind = 'beep';
     if (kind === 'hdd_seek') this.hddLed = 0.18;
     if (kind === 'fdd_seek') this.fddLed = 0.4;
-    this.onSound?.(kind);
+    this.onSound?.(kind, arg);
   }
 
   public changed(): void {
