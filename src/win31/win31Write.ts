@@ -189,6 +189,11 @@ export class Write implements Content {
     return out;
   }
 
+  /** Lines on screen after word wrap. */
+  public get lineCount(): number {
+    return this.layout().length;
+  }
+
   private get totalH(): number {
     const l = this.layout();
     const last = l[l.length - 1];

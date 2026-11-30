@@ -216,8 +216,9 @@ describe('window manager', () => {
     expect(ui.host.active!.title).toBe('Clock');
   });
 
-  test('a program that is not built yet reports that its file cannot be found', () => {
+  test('an icon whose program file is missing reports that the file cannot be found', () => {
     const { e, ui, pm } = bootToWindows();
+    ui.deleteFile('C:\\WINDOWS\\PRINTMAN.EXE');
     click(e, ...itemPos(pm, 'Main', 'Print Manager'), true);
     const d = dialog(ui);
     expect(d.frame.title).toBe('Application Execution Error');

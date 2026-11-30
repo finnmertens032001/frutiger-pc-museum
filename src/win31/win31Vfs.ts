@@ -1,3 +1,4 @@
+import { WALLPAPER_NAMES, wallpaper } from './win31Look';
 import { README_TEXT } from './win31Readme';
 import { FatDir, FatFile, FatVolume, Win31FloppyId } from './win31Types';
 import { encodeWri, markupDoc, wriBytes } from './win31WriteDoc';
@@ -421,6 +422,10 @@ function seedWindows(): FatDir {
     wbin('CALC.EXE', 43072),
     wbin('WINMINE.EXE', 27776),
     wbin('CLIPBRD.EXE', 18512),
+    ...WALLPAPER_NAMES.slice(1).map((n) => {
+      const b = wallpaper(n)!;
+      return wbin(n, 118 + (((b.w * 4 + 31) >> 5) << 2) * b.h);
+    }),
     wbin('WRITE.EXE', 244976),
     wbin('PBRUSH.EXE', 183376),
     wbin('PBRUSH.DLL', 6766),
