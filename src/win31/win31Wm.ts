@@ -716,6 +716,8 @@ export class Desktop {
   public idle = 0;
   public fs: WinFs;
   /** Text on the Clipboard (Cut, Copy and Paste share it between programs). */
+  /** Work that goes on whichever window is in front (the print queue). */
+  public backgroundTick: ((dt: number) => void) | null = null;
   public clipboard = '';
   /** A picture on the Clipboard (cut or copied in Paintbrush); text and picture replace each other. */
   public clipPicture: Bitmap | null = null;
@@ -819,6 +821,7 @@ export class Desktop {
       return;
     }
     for (const f of [...this.host.frames]) f.content.tick?.(dt);
+    this.backgroundTick?.(dt);
     this.idle += dt;
     if (this.saver) {
       this.saver.tick(dt);

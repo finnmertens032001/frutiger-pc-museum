@@ -1,5 +1,5 @@
 import { WIN31_BORDER_X, WIN31_BORDER_Y, WIN31_GFX_BORDER, type Win31Engine } from './win31Engine';
-import { AnyFont, Bitmap, colorRgb, CURSORS, Face, FONT_H, FontId, Gfx, nearestPalette, parseFace, setTextMeasurer, WIN_PALETTE } from './win31Gfx';
+import { AnyFont, Bitmap, colorRgb, CURSORS, Face, FONT_H, FontId, Gfx, nearestPalette, parseFace, Raster, setTextMeasurer, setTextRasterizer, WIN_PALETTE } from './win31Gfx';
 import { getIcon, ICON_TRANSPARENT } from './win31Icons';
 import { TEXT_COLS, TEXT_ROWS } from './win31Screen';
 import { drawSplash } from './win31Splash';
@@ -265,6 +265,26 @@ function winGlyph(font: AnyFont, ch: string, color: number): HTMLCanvasElement |
   return out;
 }
 
+/** A line of text as a one-bit picture (Paintbrush paints letters into its bitmap with this). */
+function rasterize(str: string, font: AnyFont): Raster {
+  const f = fontInfo(font);
+  const w = Math.max(1, measure(str, font) + f.pad + 2);
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = f.h;
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  let x = 0;
+  for (const ch of str) {
+    const gl = winGlyph(font, ch, 0);
+    if (gl) g.drawImage(gl, x, 0);
+    x += advance(font, ch);
+  }
+  const data = g.getImageData(0, 0, w, f.h).data;
+  const bits = new Uint8Array(w * f.h);
+  for (let i = 0; i < bits.length; i++) bits[i] = (data[i * 4 + 3] ?? 0) > 127 ? 1 : 0;
+  return { w, h: f.h, bits };
+}
+
 const iconCanvases = new Map<string, HTMLCanvasElement>();
 
 function iconCanvas(id: string): HTMLCanvasElement {
@@ -471,6 +491,7 @@ let measurerInstalled = false;
 function renderGraphics(ctx: CanvasRenderingContext2D, engine: Win31Engine): void {
   if (!measurerInstalled) {
     setTextMeasurer(measure);
+    setTextRasterizer(rasterize);
     measurerInstalled = true;
   }
   ctx.save();
