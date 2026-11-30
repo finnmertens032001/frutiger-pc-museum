@@ -134,10 +134,11 @@ describe('program information files', () => {
 
   test('running a PIF starts its MS-DOS program full screen', () => {
     const { e, ui } = windows();
-    ui.writeFile(`${W}VER.PIF`, encodePif({ ...defaultPif(), program: 'C:\\DOS\\MEM.EXE' }), 545);
+    ui.writeFile(`${W}VER.PIF`, encodePif({ ...defaultPif(), program: 'C:\\DOS\\EDIT.COM' }), 545);
     expect(ui.exec('VER.PIF', { quiet: true })).toBe(true);
     run(e, 3);
-    expect(e.screen.getText()).toContain('bytes total conventional memory');
+    const box = (e as unknown as { box: { screen: { getText(): string } } | null }).box;
+    expect(box?.screen.getText()).toContain('File  Edit  Search');
   });
 
   test('a damaged PIF is refused', () => {
@@ -160,13 +161,13 @@ describe('Recorder', () => {
     press(dlg(ui, 'Recorder'), 'ok');
     expect(rec.macros).toHaveLength(1);
     expect(rec.macros[0].events).toHaveLength(9);
-    expect(pad.text.value).toBe('Yours, F.');
+    expect(pad.edit.value).toBe('Yours, F.');
 
     ui.host.activate(pad.frame);
     typeKeys(e, '\n');
     e.onKeyDown(key('F2', { ctrlKey: true }));
     run(e, 1);
-    expect(pad.text.value).toBe('Yours, F.\nYours, F.');
+    expect(pad.edit.value).toBe('Yours, F.\nYours, F.');
     expect(rec.playing).toBeNull();
   });
 
