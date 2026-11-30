@@ -128,6 +128,31 @@ function glyph(code: number, fg: number): HTMLCanvasElement {
   return c;
 }
 
+let picCanvas: HTMLCanvasElement | null = null;
+const VGA_RGB = VGA_COLORS.map((c) => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)]);
+
+/** A graphics mode (QBasic's SCREEN 9, 12, 13...): the picture fills the tube whatever its resolution. */
+function drawPic(ctx: CanvasRenderingContext2D, pic: { w: number; h: number; px: Uint8Array }): void {
+  if (!picCanvas) picCanvas = document.createElement('canvas');
+  if (picCanvas.width !== pic.w || picCanvas.height !== pic.h) {
+    picCanvas.width = pic.w;
+    picCanvas.height = pic.h;
+  }
+  const g = picCanvas.getContext('2d');
+  if (!g) return;
+  const img = g.createImageData(pic.w, pic.h);
+  const data = img.data;
+  for (let i = 0; i < pic.px.length; i++) {
+    const c = VGA_RGB[pic.px[i] & 15];
+    data[i * 4] = c[0];
+    data[i * 4 + 1] = c[1];
+    data[i * 4 + 2] = c[2];
+    data[i * 4 + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  ctx.drawImage(picCanvas, 0, 0, TEXT_COLS * CELL_W, TEXT_ROWS * CELL_H);
+}
+
 /** Paints the 80x25 text screen (720x400, 9x16 cells, inside the overscan border) onto the monitor's canvas. */
 export function renderWin31Screen(ctx: CanvasRenderingContext2D, engine: Win31Engine): void {
   const w = engine.screenWidth;
@@ -144,13 +169,14 @@ export function renderWin31Screen(ctx: CanvasRenderingContext2D, engine: Win31En
   const s = engine.activeScreen;
   ctx.save();
   ctx.translate(WIN31_BORDER_X, WIN31_BORDER_Y);
+  if (s.pic) drawPic(ctx, s.pic);
   for (let y = 0; y < TEXT_ROWS; y++) {
     let runStart = 0;
     let runBg = -1;
     for (let x = 0; x <= TEXT_COLS; x++) {
       const bg = x < TEXT_COLS ? (s.attrs[y * TEXT_COLS + x] ?? 0) >> 4 : -2;
       if (bg !== runBg) {
-        if (runBg > 0) {
+        if (runBg > 0 && !s.pic) {
           ctx.fillStyle = VGA_COLORS[runBg] ?? '#000000';
           ctx.fillRect(runStart * CELL_W, y * CELL_H, (x - runStart) * CELL_W, CELL_H);
         }

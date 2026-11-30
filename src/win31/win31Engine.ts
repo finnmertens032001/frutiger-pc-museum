@@ -91,6 +91,51 @@ export function parseConfigSys(
   return { cfg, messages };
 }
 
+export interface ConfigMenu {
+  items: Array<{ block: string; text: string }>;
+  /** Index of the choice Enter picks. */
+  def: number;
+}
+
+/** The startup menu a CONFIG.SYS defines with a [menu] block, or null. */
+export function configMenu(text: string): ConfigMenu | null {
+  let inMenu = false;
+  const items: ConfigMenu['items'] = [];
+  let defBlock = '';
+  for (const raw of text.split('\n')) {
+    const line = raw.trim();
+    const head = /^\[(.+)\]$/.exec(line);
+    if (head) {
+      inMenu = head[1].toLowerCase() === 'menu';
+      continue;
+    }
+    if (!inMenu) continue;
+    const item = /^menuitem\s*=\s*([^,\s]+)\s*(?:,\s*(.*))?$/i.exec(line);
+    if (item && items.length < 9) items.push({ block: item[1], text: item[2]?.trim() || item[1] });
+    const def = /^menudefault\s*=\s*([^,\s]+)/i.exec(line);
+    if (def) defBlock = def[1].toLowerCase();
+  }
+  if (!items.length) return null;
+  return { items, def: Math.max(0, items.findIndex((i) => i.block.toLowerCase() === defBlock)) };
+}
+
+/** CONFIG.SYS as the boot reads it once a menu choice is made: [common] blocks and the chosen block, line numbers kept. */
+export function configForChoice(text: string, block: string): string {
+  let keep = true;
+  return text
+    .split('\n')
+    .map((raw) => {
+      const head = /^\[(.+)\]$/.exec(raw.trim());
+      if (head) {
+        const name = head[1].toLowerCase();
+        keep = name === 'common' || name === block.toLowerCase();
+        return '';
+      }
+      return keep ? raw : '';
+    })
+    .join('\n');
+}
+
 function defaultStorage(): Storage | null {
   try {
     return typeof window !== 'undefined' && window.localStorage ? window.localStorage : null;
@@ -780,7 +825,33 @@ export class Win31Engine implements ShellHost, WinSys {
     }
     const config = vol.root.files['CONFIG.SYS'];
     if (config) {
-      const parsed = parseConfigSys(config.content, drive, (path) => {
+      let text = config.content;
+      const menu = configMenu(text);
+      if (menu) {
+        // the MS-DOS 6 startup menu: a number, or the arrow keys and Enter
+        let sel = menu.def;
+        for (;;) {
+          this.screen.clear(0x07);
+          sh.out('\n  MS-DOS 6.22 Startup Menu\n  \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\n\n');
+          menu.items.forEach((it, i) => {
+            const row = `    ${i + 1}. ${it.text}`;
+            if (i === sel) this.screen.text(0, this.screen.cy, row.padEnd(row.length + 1), 0x70);
+            else this.screen.text(0, this.screen.cy, row, 0x07);
+            sh.out('\n');
+          });
+          sh.out(`\n  Enter a choice: ${sel + 1}`);
+          this.screen.text(0, 24, 'F5=Bypass startup files  F8=Confirm each line of CONFIG.SYS and AUTOEXEC.BAT [N]', 0x07);
+          const k: string = yield { kind: 'key' };
+          if (k === 'Enter') break;
+          if (k === 'ArrowDown') sel = (sel + 1) % menu.items.length;
+          else if (k === 'ArrowUp') sel = (sel + menu.items.length - 1) % menu.items.length;
+          else if (/^[1-9]$/.test(k) && Number(k) <= menu.items.length) sel = Number(k) - 1;
+        }
+        this.screen.clear(0x07);
+        sh.env['CONFIG'] = menu.items[sel].block.toUpperCase();
+        text = configForChoice(text, menu.items[sel].block);
+      }
+      const parsed = parseConfigSys(text, drive, (path) => {
         const ref = sh.parsePath(path);
         const v = this.volume(ref.drive).vol;
         const dir = v ? getDir(v.root, ref.parts.slice(0, -1)) : null;
