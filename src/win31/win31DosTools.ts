@@ -20,7 +20,7 @@ const HOT = 0x74;
 
 function drawList(s: TextScreen, title: string, lines: string[], top: number): void {
   const w = Math.min(76, Math.max(40, title.length + 6, ...lines.map((l) => l.length + 4)));
-  const h = Math.min(21, lines.length + 4);
+  const h = Math.min(23, lines.length + 4);
   const x = Math.floor((80 - w) / 2);
   const y = Math.floor((25 - h) / 2);
   s.fill(x, y, w, h, ' ', 0x17);
@@ -229,7 +229,7 @@ export class MsdProgram implements TextProgram {
     const w = this.window;
     if (w) {
       if (e.key === 'Enter' || e.key === 'Escape') this.window = null;
-      else if (e.key === 'ArrowDown' || e.key === 'PageDown') w.top = Math.min(Math.max(0, w.lines.length - 17), w.top + (e.key === 'PageDown' ? 10 : 1));
+      else if (e.key === 'ArrowDown' || e.key === 'PageDown') w.top = Math.min(Math.max(0, w.lines.length - 19), w.top + (e.key === 'PageDown' ? 10 : 1));
       else if (e.key === 'ArrowUp' || e.key === 'PageUp') w.top = Math.max(0, w.top - (e.key === 'PageUp' ? 10 : 1));
       return;
     }
@@ -269,7 +269,7 @@ export class MsdProgram implements TextProgram {
     MSD_ITEMS.forEach(([key, label], i) => {
       const col = i < 7 ? 0 : 1;
       const row = 2 + (i < 7 ? i : i - 7) * 3;
-      const x = 2 + col * 40;
+      const x = 1 + col * 41;
       s.fill(x, row, 18, 1, ' ', BAR);
       s.text(x + 1, row, label, BAR);
       const k = label.toUpperCase().indexOf(key);
@@ -278,7 +278,7 @@ export class MsdProgram implements TextProgram {
       s.put(x + 18, row, '\u2584', 0x10);
       this.summary(key)
         .split('\n')
-        .forEach((l, n) => s.text(x + 20, row + n, l.slice(0, 19), 0x1f));
+        .forEach((l, n) => s.text(x + 20, row + n, l.slice(0, 20), 0x1f));
     });
     s.fill(0, 24, 80, 1, ' ', BAR);
     s.text(1, 24, 'Press ALT for menu, or press highlighted letter, or F3 to quit MSD.', BAR);

@@ -81,7 +81,7 @@ export class RegEdit implements Content {
         { t: 'label', x: 10, y: 69, text: 'E&xtension:' },
         { t: 'edit', id: 'ext', x: 96, y: 66, w: 60, value: exts[0]?.slice(1) ?? '', max: 3 },
         { t: 'label', x: 10, y: 97, text: '&Open Command:' },
-        { t: 'edit', id: 'cmd', x: 110, y: 94, w: 166, value: cls ? (this.reg[`${cls}\\shell\\open\\command`] ?? '') : '', max: 60 },
+        { t: 'edit', id: 'cmd', x: 124, y: 94, w: 152, value: cls ? (this.reg[`${cls}\\shell\\open\\command`] ?? '') : '', max: 60 },
         { t: 'button', id: 'ok', x: 292, y: 10, w: 78, h: 24, text: 'OK', def: true },
         { t: 'button', id: 'cancel', x: 292, y: 40, w: 78, h: 24, text: 'Cancel', cancel: true },
       ],

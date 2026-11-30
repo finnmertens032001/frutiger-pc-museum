@@ -59,17 +59,17 @@ export function outOfMemory(ui: Desktop): Dialog {
 export function faultMenu(ui: Desktop, rnd: () => number, random: boolean, setRandom: (on: boolean) => void): Dialog {
   const d = new Dialog(ui, {
     title: 'Service Menu',
-    w: 330,
+    w: 400,
     h: 206,
     owner: null,
     ctls: [
       { t: 'label', x: 12, y: 10, text: 'Cause a failure in the program on top:', plain: true },
-      { t: 'button', id: 'gpf', x: 20, y: 32, w: 290, h: 24, text: '&General Protection Fault', def: true },
-      { t: 'button', id: 'uae', x: 20, y: 60, w: 290, h: 24, text: '&Unrecoverable Application Error' },
-      { t: 'button', id: 'hang', x: 20, y: 88, w: 290, h: 24, text: '&Stop responding (then press Ctrl+Alt+Del)' },
-      { t: 'button', id: 'mem', x: 20, y: 116, w: 290, h: 24, text: '&Out of memory' },
+      { t: 'button', id: 'gpf', x: 20, y: 32, w: 360, h: 24, text: '&General Protection Fault', def: true },
+      { t: 'button', id: 'uae', x: 20, y: 60, w: 360, h: 24, text: '&Unrecoverable Application Error' },
+      { t: 'button', id: 'hang', x: 20, y: 88, w: 360, h: 24, text: '&Stop responding (then press Ctrl+Alt+Del)' },
+      { t: 'button', id: 'mem', x: 20, y: 116, w: 360, h: 24, text: '&Out of memory' },
       { t: 'check', id: 'random', x: 20, y: 150, text: '&Let failures happen by themselves now and then', on: random },
-      { t: 'button', id: 'cancel', x: 125, y: 174, w: 80, h: 24, text: 'Close', cancel: true },
+      { t: 'button', id: 'cancel', x: 160, y: 174, w: 80, h: 24, text: 'Close', cancel: true },
     ],
     onCmd: (id) => {
       if (id === 'random') {

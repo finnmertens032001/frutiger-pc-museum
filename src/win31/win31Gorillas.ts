@@ -184,6 +184,8 @@ export class Gorillas {
         line(p, bx + 1, by + 2, bx + 1, by + 3, c);
       }
     }
+    // the score sits on a strip of sky, as PRINT leaves it
+    shape(p, 'box', 280, 322, 360, 335, 1, solid(SKY), solid(SKY));
     const b = this.boom;
     if (b) shape(p, 'ellipse', b.x - b.r, b.y - Math.round(b.r * 0.8), b.x + b.r, b.y + Math.round(b.r * 0.8), 1, solid(BOOM), solid(BOOM));
   }
