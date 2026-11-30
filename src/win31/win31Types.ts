@@ -100,7 +100,7 @@ export type Win31Sound =
   | 'modem_pulse'
   | 'modem_connect'
   | 'modem_hangup'
-  /** A note: the argument is 'frequency,seconds'. */
+  /** A note: the argument is 'frequency,seconds,loudness,delay'. */
   | 'note';
 
 /** A full-screen text-mode program (EDIT, SCANDISK, DEFRAG, FDISK). */

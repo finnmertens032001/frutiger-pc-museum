@@ -155,8 +155,9 @@ export function playWin31Sound(kind: Win31Sound, arg = ''): void {
         burst(d, 'bandpass', 1200, 0, 0.05, 0.8);
         break;
       case 'note': {
-        const [f, sec] = arg.split(',').map(Number);
-        if (f > 0) tone(d, 'triangle', f, 0, Math.max(0.05, sec || 0.2), 0.05);
+        // 'frequency,seconds,loudness,delay'
+        const [f, sec, gain, delay] = arg.split(',').map(Number);
+        if (f > 0) tone(d, 'triangle', f, Math.max(0, delay || 0), Math.max(0.04, sec || 0.2), Math.max(0.005, Math.min(0.12, 0.05 * (gain || 1))));
         break;
       }
       case 'degauss':
