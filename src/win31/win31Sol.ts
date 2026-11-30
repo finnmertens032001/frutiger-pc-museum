@@ -539,8 +539,8 @@ export class Solitaire implements Content {
   private stepCascade(dt: number): void {
     const c = this.cascade!;
     c.t += dt;
-    while (c.t >= 0.02) {
-      c.t -= 0.02;
+    while (c.t >= 0.012) {
+      c.t -= 0.012;
       if (!c.card) {
         if (c.next >= 52) {
           this.cascade = null;

@@ -312,7 +312,7 @@ export class Terminal implements Content {
     }
     const x = this.xfer;
     // characters arrive at the speed of the line: ten bits each
-    this.credit = Math.min(LINE_BAUD, this.credit + (LINE_BAUD / 10) * dt);
+    this.credit = Math.min(30, this.credit + (LINE_BAUD / 10) * dt);
     if (x && !x.paused && (x.kind === 'recv' || x.kind === 'send')) {
       const ready = x.kind === 'recv' && !!this.bbs?.sending && this.modem === 'online';
       if (ready) {

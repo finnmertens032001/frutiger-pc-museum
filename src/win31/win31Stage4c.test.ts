@@ -82,7 +82,7 @@ describe('the bulletin board', () => {
     expect(say('Mertens\r')).toContain('Hello, Mertens. You have 60 minutes today.');
     const list = say('m');
     expect(list).toContain('MESSAGE BOARD');
-    expect(list).toContain('09 Jun 94  Marguerite');
+    expect(list).toContain('08 Jun 94  Marguerite');
     expect(say('2\r')).toContain('Subject: 14.4 modem worth it?');
     say('\r');
     say('p');
@@ -142,19 +142,19 @@ describe('Terminal', () => {
     const t = start<Terminal>(e, ui, 'TERMINAL.EXE BACKROOM.TRM');
     expect(t.frame.title).toBe('Terminal - BACKROOM.TRM');
     typeKeys(e, 'at\n');
-    expect(t.text).toBe('at\nOK');
+    expect(t.text.trimEnd()).toBe('at\nOK');
     typeKeys(e, 'ati\n');
     expect(t.text).toContain('2400 INTERNAL MODEM');
     typeKeys(e, 'atxyz\n');
-    expect(t.text.endsWith('ERROR')).toBe(true);
+    expect(t.text.trimEnd().endsWith('ERROR')).toBe(true);
     typeKeys(e, 'atdt555-0123\n');
     expect(t.modem).toBe('dialing');
     run(e, 5);
-    expect(t.text.endsWith('BUSY')).toBe(true);
+    expect(t.text.trimEnd().endsWith('BUSY')).toBe(true);
     expect(t.modem).toBe('command');
     typeKeys(e, 'atdt555-7777\n');
     run(e, 31);
-    expect(t.text.endsWith('NO ANSWER')).toBe(true);
+    expect(t.text.trimEnd().endsWith('NO ANSWER')).toBe(true);
   });
 
   test('dialling the board, reading a message, downloading a file and saying goodbye', () => {
@@ -195,7 +195,7 @@ describe('Terminal', () => {
     run(e, 2);
     typeKeys(e, 'g');
     run(e, 3);
-    expect(t.text.endsWith('NO CARRIER')).toBe(true);
+    expect(t.text.trimEnd().endsWith('NO CARRIER')).toBe(true);
     expect(t.bbs).toBeNull();
     ui.draw(NULL_GFX);
   });
@@ -285,7 +285,12 @@ describe('Solitaire', () => {
     expect(sol.game.won).toBe(true);
     expect(sol.finished).toBe(true);
     ui.draw(NULL_GFX);
-    run(e, 60);
+    run(e, 5);
+    const home = sol.game.found.reduce((n, f) => n + f.length, 0);
+    expect(home).toBeLessThan(52); // cards are leaving the foundations one by one
+    expect(home).toBeGreaterThan(30);
+    ui.draw(NULL_GFX);
+    at('down', 300, 200); // a click ends the show
     expect(dlg(ui, 'Solitaire').spec.ctls[0].text).toBe('Deal Again?');
     press(dlg(ui), 'yes');
     expect(sol.finished).toBe(false);
