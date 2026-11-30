@@ -11,6 +11,8 @@ export interface Ctl {
   w?: number;
   h?: number;
   text?: string;
+  /** label: draw the text as it is, without access-key marks */
+  plain?: boolean;
   /** button: chosen by Enter / by Esc */
   def?: boolean;
   cancel?: boolean;
@@ -236,7 +238,7 @@ export class Dialog implements Content {
       const ink = c.grayed ? C.gray : C.black;
       switch (c.t) {
         case 'label':
-          (c.text ?? '').split('\n').forEach((ln, k) => drawLabel(g, x, y + k * ROW, ln, ink));
+          (c.text ?? '').split('\n').forEach((ln, k) => (c.plain ? g.text(x, y + k * ROW, ln, ink) : drawLabel(g, x, y + k * ROW, ln, ink)));
           break;
         case 'icon':
           g.icon(x, y, c.icon ?? 'app');
@@ -431,7 +433,7 @@ export class Dialog implements Content {
 
   private access(key: string): boolean {
     const k = key.toLowerCase();
-    const i = this.spec.ctls.findIndex((c) => !c.grayed && c.text !== undefined && c.t !== 'group' && ampKey(c.text) === k);
+    const i = this.spec.ctls.findIndex((c) => !c.grayed && !c.plain && c.text !== undefined && c.t !== 'group' && ampKey(c.text) === k);
     if (i < 0) return false;
     const c = this.spec.ctls[i];
     if (c.t === 'label') {
@@ -573,7 +575,7 @@ export function msgBox(ui: Desktop, title: string, text: string, icon: BoxIcon, 
   const w = Math.max(tx + textW + 18, total + 36, tw(title) + 64);
   const th = Math.max(lines.length * ROW, icon ? 32 : 0);
   const by = 14 + th + 14;
-  const ctls: Ctl[] = [{ t: 'label', x: tx, y: 14 + Math.floor((th - lines.length * ROW) / 2), text: lines.join('\n').replace(/&/g, '&&') }];
+  const ctls: Ctl[] = [{ t: 'label', x: tx, y: 14 + Math.floor((th - lines.length * ROW) / 2), text: lines.join('\n'), plain: true }];
   if (icon) ctls.push({ t: 'icon', x: 16, y: 14, icon: `mb_${icon}` });
   const bx = Math.floor((w - total) / 2);
   buttons.forEach((b, i) =>
