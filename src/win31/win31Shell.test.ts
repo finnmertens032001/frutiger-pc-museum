@@ -216,6 +216,7 @@ describe('floppy disks', () => {
     const work = createSeedFloppies().work;
     const t = makeShell(work);
     t.shell.runSync('xcopy c:\\dos a:\\dos /s');
+    t.shell.runSync('xcopy c:\\dos a:\\dos2 /s');
     expect(t.screen.getText()).toContain('Insufficient disk space');
   });
 });
