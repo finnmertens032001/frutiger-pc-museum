@@ -12,6 +12,8 @@ import { Notepad } from './win31Notepad';
 import { Paintbrush } from './win31Paint';
 import { PrintManager } from './win31Print';
 import { Progman } from './win31Progman';
+import { Solitaire } from './win31Sol';
+import { Terminal } from './win31Terminal';
 import type { KeyLike } from './win31Types';
 import { AppDef, Content, Desktop, Frame, Menu, MouseEv } from './win31Wm';
 import { Write } from './win31Write';
@@ -274,6 +276,8 @@ export const WIN_APPS: Record<string, AppDef> = {
   'PBRUSH.EXE': { icon: 'pbrush', create: (ui, args) => new Paintbrush(ui, args).frame },
   'CARDFILE.EXE': { icon: 'cardfile', create: (ui, args) => new Cardfile(ui, args).frame },
   'CALENDAR.EXE': { icon: 'calendar', create: (ui, args) => new Calendar(ui, args).frame },
+  'TERMINAL.EXE': { icon: 'terminal', create: (ui, args) => new Terminal(ui, args).frame },
+  'SOL.EXE': { icon: 'sol', create: (ui) => new Solitaire(ui).frame },
   'PRINTMAN.EXE': { icon: 'printman', create: (ui) => new PrintManager(ui).frame },
   'CHARMAP.EXE': {
     icon: 'charmap',

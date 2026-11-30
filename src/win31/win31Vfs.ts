@@ -1,5 +1,6 @@
 import { WALLPAPER_NAMES, wallpaper } from './win31Look';
 import { README_TEXT } from './win31Readme';
+import { defaultSettings, encodeTrm } from './win31TermSettings';
 import { FatDir, FatFile, FatVolume, Win31FloppyId } from './win31Types';
 import { encodeWri, markupDoc, wriBytes } from './win31WriteDoc';
 
@@ -433,6 +434,9 @@ function seedWindows(): FatDir {
     wbin('CALENDAR.EXE', 59824),
     wbin('CHARMAP.EXE', 22016),
     wbin('PRINTMAN.EXE', 43248),
+    wbin('TERMINAL.EXE', 148160),
+    wbin('SOL.EXE', 180688),
+    mkFile('BACKROOM.TRM', encodeTrm({ ...defaultSettings(), phone: '555-0199', baud: 2400, port: 'COM2' }), { size: 2192 }),
     mkFile('README.WRI', encodeWri(markupDoc(README_TEXT)), { size: wriBytes(markupDoc(README_TEXT)), ...WIN_DATE }),
     wbin('DING.WAV', 11598),
     wbin('CHORD.WAV', 24982),
@@ -584,6 +588,19 @@ export function createSeedC(): FatVolume {
         '',
         'Write soon,',
         'M.',
+      ].join('\n')
+    ),
+    mkFile(
+      'BBSLIST.TXT',
+      [
+        'BULLETIN BOARDS TO TRY (2400 baud, 8-N-1)',
+        '',
+        'The Back Room    555-0199   one line, open all night',
+        'Night Owl BBS    555-0123   always engaged after nine',
+        '',
+        'In Terminal: Settings, Communications: 2400 baud, connector COM2.',
+        'Then Settings, Phone Number, and Phone, Dial.',
+        'Or open BACKROOM.TRM in the WINDOWS directory, which has it all set.',
       ].join('\n')
     ),
     mkFile(
