@@ -1,8 +1,11 @@
+import { Calculator } from './win31Calc';
 import { ControlPanel } from './win31Control';
-import { aboutBox, Dialog } from './win31Dialog';
+import { aboutBox, Dialog, msgBox } from './win31Dialog';
 import { C, drawVScroll, FONT_H, Gfx, Rect, SCROLL_W, tw, vScrollHit } from './win31Gfx';
 import { FileMan } from './win31Fileman';
 import { ALL_ICONS } from './win31Icons';
+import { Minesweeper } from './win31Mine';
+import { Notepad } from './win31Notepad';
 import { Progman } from './win31Progman';
 import type { KeyLike } from './win31Types';
 import { AppDef, Content, Desktop, Frame, Menu, MouseEv } from './win31Wm';
@@ -150,6 +153,55 @@ class Clock implements Content {
   }
 }
 
+// ---------------------------------------------------------------- Clipboard Viewer
+
+class ClipboardViewer implements Content {
+  public frame: Frame;
+  private shown = '';
+
+  constructor(private ui: Desktop) {
+    this.frame = new Frame(this, { title: 'Clipboard Viewer', icon: 'clipbrd', x: 120, y: 100, w: 360, h: 220, minW: 180, minH: 100 });
+  }
+
+  public menus(): Menu[] {
+    const has = !!this.ui.clipboard;
+    return [
+      { label: '&File', items: [{ label: 'E&xit', id: 'exit' }] },
+      { label: '&Edit', items: [{ label: '&Delete', id: 'delete', key: 'Del', grayed: !has }] },
+      { label: '&Display', items: [{ label: '&Auto', id: 'auto', checked: true }, { sep: true }, { label: '&Text', grayed: !has }, { label: '&OEM Text', grayed: !has }] },
+      { label: '&Help', items: [{ label: '&Contents', grayed: true }, { sep: true }, { label: '&About Clipboard Viewer...', id: 'about' }] },
+    ];
+  }
+
+  public onMenu(id: string): void {
+    if (id === 'exit') this.ui.host.close(this.frame);
+    else if (id === 'about') aboutBox(this.ui, 'Clipboard Viewer', 'clipbrd');
+    else if (id === 'delete' && this.ui.clipboard) {
+      msgBox(this.ui, 'Clear Clipboard', 'Clear contents of Clipboard?', 'quest', ['Yes', 'No'], (b) => {
+        if (b === 'Yes') this.ui.clipboard = '';
+      });
+    }
+  }
+
+  public tick(): void {
+    if (this.shown !== this.ui.clipboard) {
+      this.shown = this.ui.clipboard;
+      this.ui.invalidate();
+    }
+  }
+
+  public draw(g: Gfx, r: Rect): void {
+    g.fill(r.x, r.y, r.w, r.h, this.ui.scheme.window);
+    this.ui.clipboard.split('\n').forEach((ln, i) => g.text(r.x + 4, r.y + 2 + i * 16, ln, this.ui.scheme.windowText));
+  }
+
+  public onKey(e: KeyLike): boolean {
+    if (e.key !== 'Delete') return false;
+    this.onMenu('delete');
+    return true;
+  }
+}
+
 // ---------------------------------------------------------------- Icon Gallery
 
 const TILE = 148;
@@ -208,6 +260,10 @@ export const WIN_APPS: Record<string, AppDef> = {
   'TASKMAN.EXE': { icon: 'tasks', create: (ui) => taskList(ui) },
   'WINFILE.EXE': { icon: 'fileman', create: (ui) => new FileMan(ui).frame },
   'CONTROL.EXE': { icon: 'control', create: (ui) => new ControlPanel(ui).frame },
+  'NOTEPAD.EXE': { icon: 'notepad', create: (ui, args) => new Notepad(ui, args).frame },
+  'CALC.EXE': { icon: 'calc', create: (ui) => new Calculator(ui).frame },
+  'WINMINE.EXE': { icon: 'mine', create: (ui) => new Minesweeper(ui).frame },
+  'CLIPBRD.EXE': { icon: 'clipbrd', create: (ui) => new ClipboardViewer(ui).frame },
   'CLOCK.EXE': { icon: 'clock', create: (ui) => new Clock(ui).frame },
   'ICONGAL.EXE': { icon: 'pbrush', create: (ui) => new IconGallery(ui).frame },
 };
