@@ -180,7 +180,7 @@ export class Progman implements Content {
   private missing: Array<{ key: string; file: string }> = [];
 
   constructor(public ui: Desktop) {
-    this.frame = new Frame(this, { title: 'Program Manager', icon: 'progman', minW: 240, minH: 130 });
+    this.frame = new Frame(this, { title: 'Program Manager', icon: 'group', minW: 240, minH: 130 });
     this.frame.host = ui.host;
     this.mdi = new FrameHost(ui, true);
     this.mdi.parent = this.frame;
