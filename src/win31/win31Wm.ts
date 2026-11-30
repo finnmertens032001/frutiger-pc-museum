@@ -2,6 +2,8 @@ import { Dialog, msgBox } from './win31Dialog';
 import { ampKey, bevel, Bitmap, C, CursorId, DEFAULT_SCHEME, drawLabel, Gfx, inRect, Rect, Scheme, stripAmp, theme, tw, wrapText } from './win31Gfx';
 import { iniGet, iniSet } from './win31Ini';
 import { createSaver, Look, Saver } from './win31Look';
+import { decodeWave } from './win31Media';
+import { decodePif, pifCommand } from './win31Pif';
 import { WinFs } from './win31Fs';
 import { fmtDate, fmtTime } from './win31Shell';
 import type { FatDir, FatVolume, KeyLike, VolumeStatus, Win31Sound } from './win31Types';
@@ -722,6 +724,8 @@ export class Desktop {
   public backgroundTick: ((dt: number) => void) | null = null;
   /** Takes over the whole screen until a key or the mouse button is pressed (Paintbrush's View Picture). */
   public fullScreen: ((g: Gfx) => void) | null = null;
+  /** Sees every key and mouse button before the windows do (the macro Recorder). `key` returns true to swallow the key. */
+  public tap: { key(e: KeyLike): boolean; mouse(kind: 'down' | 'up' | 'move', x: number, y: number, btn: number): void } | null = null;
   public clipboard = '';
   /** A picture on the Clipboard (cut or copied in Paintbrush); text and picture replace each other. */
   public clipPicture: Bitmap | null = null;
@@ -770,7 +774,14 @@ export class Desktop {
     const file = this.profile('WIN.INI', 'Sounds', event, '').split(',')[0].trim().toLowerCase();
     const enabled = this.profile('WIN.INI', 'windows', 'Beep', 'yes').toLowerCase() !== 'no';
     const kind = ({ 'ding.wav': 'ding', 'chord.wav': 'chord', 'chimes.wav': 'chimes', 'tada.wav': 'tada' } as const)[file];
-    if (kind && enabled && this.fileExists(`${WINDIR}\\${file.toUpperCase()}`)) this.sys.sound(kind);
+    if (kind && enabled && this.readFile(`${WINDIR}\\${file.toUpperCase()}`) === '') this.sys.sound(kind);
+    else if (file && enabled) {
+      // a sound the user recorded or changed: play its notes
+      const raw = this.readFile(this.fullPath(file));
+      const wave = raw === null ? null : decodeWave(raw, file);
+      if (wave) for (const n of wave.notes) this.sys.sound('note', `${n.f},${n.d.toFixed(3)},${n.g.toFixed(2)},${n.t.toFixed(3)}`);
+      else if (event === 'SystemDefault') this.sys.sound('beep');
+    }
     else if (event === 'SystemDefault' && enabled) this.sys.sound('beep');
   }
 
@@ -1040,9 +1051,21 @@ export class Desktop {
       return true;
     }
     if (['COM', 'EXE', 'BAT', 'PIF'].includes(ext)) {
-      this.startBusy(0.4, () => this.sys.dosSession(ext === 'PIF' ? null : `${found} ${args}`.trim()));
+      let command: string | null = `${found} ${args}`.trim();
+      if (ext === 'PIF') {
+        const pif = decodePif(this.readFile(found) ?? '', leaf);
+        if (!pif) {
+          if (!opts.quiet) msgBox(this, 'Application Execution Error', `${leaf} is not a valid program information file.`, 'stop', ['OK']);
+          return false;
+        }
+        command = pifCommand(pif);
+      }
+      this.startBusy(0.4, () => this.sys.dosSession(command));
       return true;
     }
+    // a document: start the program its extension is associated with
+    const assoc = this.profile('WIN.INI', 'Extensions', ext.toLowerCase(), '').split(/\s+/)[0];
+    if (assoc && assoc.toUpperCase() !== leaf) return this.exec(`${assoc} ${found}`, opts);
     if (!opts.quiet) msgBox(this, 'Cannot Run Program', 'No association exists for this file.', 'excl', ['OK']);
     return false;
   }
@@ -1398,6 +1421,7 @@ export class Desktop {
     this.dirty = true;
     if (moved && this.wake()) return;
     if (this.busy > 0) return;
+    if (this.btnDown) this.tap?.mouse('move', x, y, 0);
     if (this.capture) {
       this.capture.move(x, y);
       return;
@@ -1422,6 +1446,7 @@ export class Desktop {
       this.endKeyboardDrag(true);
       return;
     }
+    this.tap?.mouse('down', x, y, btn);
     if (this.capture) {
       this.capture.second?.(x, y, btn);
       return;
@@ -1448,6 +1473,7 @@ export class Desktop {
   }
 
   public onMouseUp(x: number, y: number): void {
+    if (this.btnDown) this.tap?.mouse('up', x, y, 0);
     this.btnDown = false;
     this.dirty = true;
     if (this.capture) {
@@ -1484,6 +1510,7 @@ export class Desktop {
       this.keyboardDragKey(e);
       return;
     }
+    if (this.tap?.key(e)) return;
     if (this.capture) return;
     if (this.menu) {
       this.menuKey(e);

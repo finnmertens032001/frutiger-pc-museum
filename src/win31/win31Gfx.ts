@@ -85,6 +85,8 @@ export interface Bitmap {
   h: number;
   /** Palette indexes, row by row. */
   px: Uint8Array;
+  /** On the Clipboard: the command this picture runs when it is a package made by Object Packager. */
+  link?: string;
 }
 
 export interface Gfx {
