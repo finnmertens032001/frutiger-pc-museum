@@ -28,3 +28,10 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+
+- The museum (src/components, src/hall, src/scene, src/os, src/mac, src/panther, src/puma, src/xp, src/dos, src/audio) is browser-only (three.js, canvas, Web Audio, localStorage): mount it only through the lazy import behind `<ClientOnly>` in src/routes/index.tsx. Why: SSR on the Worker has no window/WebGL.
+- Machine selection stays in component state seeded from `?machine=` and `?autostart=1`; do not split machines into routes. Why: the hall keeps one WebGL context alive across machines.
+- Texture images drawn onto a canvas live in public/ (same origin), not on a CDN. Why: cross-origin images taint the canvas and break the texture upload.
+- Module tests sit beside their module as `*.test.ts` and run with vitest (`bunx vitest run`).
