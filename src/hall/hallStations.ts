@@ -852,6 +852,7 @@ export function buildAllHallStations(
       const wire = (en: Win31Engine) => {
         en.onSound = (kind) => playWin31Sound(kind);
         if (import.meta.env.DEV) (window as unknown as { __win31?: Win31Engine }).__win31 = en;
+        if (import.meta.env.DEV) (window as unknown as { __win31Canvas?: () => HTMLCanvasElement }).__win31Canvas = () => canvas;
       };
       wire(engine);
       let curW = engine.screenWidth;
