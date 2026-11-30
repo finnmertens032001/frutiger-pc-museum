@@ -13,6 +13,7 @@ const B = 16; // overscan border around the 640x480 picture
 
 const NULL_GFX: Gfx = {
   fill: () => {},
+  blit: () => {},
   text: () => {},
   icon: () => {},
   clip: () => {},

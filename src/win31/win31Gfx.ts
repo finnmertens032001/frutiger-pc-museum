@@ -24,8 +24,52 @@ export interface Rect {
 
 export const inRect = (r: Rect, x: number, y: number): boolean => x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
 
+/** A colour outside the 16 is carried as 24-bit RGB; the 16-colour display shows it as a dither of palette colours. */
+export const rgb = (r: number, g: number, b: number): number => 0x1000000 | ((r & 255) << 16) | ((g & 255) << 8) | (b & 255);
+
+const PALETTE_RGB = WIN_PALETTE.map((h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]);
+
+export function colorRgb(c: number): [number, number, number] {
+  if (c >= 0x1000000) return [(c >> 16) & 255, (c >> 8) & 255, c & 255];
+  const p = PALETTE_RGB[c] ?? PALETTE_RGB[0];
+  return [p[0], p[1], p[2]];
+}
+
+/** Turns red, green and blue into a palette index when it is one of the 16, otherwise an RGB colour. */
+export function colorFrom(r: number, g: number, b: number): number {
+  const i = PALETTE_RGB.findIndex((p) => p[0] === r && p[1] === g && p[2] === b);
+  return i >= 0 ? i : rgb(r, g, b);
+}
+
+/** The closest of the 16 solid colours (text and lines are never dithered). */
+export function nearestPalette(c: number): number {
+  if (c < 16) return c;
+  const [r, g, b] = colorRgb(c);
+  let best = 0;
+  let bd = Infinity;
+  PALETTE_RGB.forEach((p, i) => {
+    const d = (p[0] - r) ** 2 + (p[1] - g) ** 2 + (p[2] - b) ** 2;
+    if (d < bd) {
+      bd = d;
+      best = i;
+    }
+  });
+  return best;
+}
+
+export interface Bitmap {
+  /** Cache key: bitmaps with the same key are assumed identical. */
+  key: string;
+  w: number;
+  h: number;
+  /** Palette indexes, row by row. */
+  px: Uint8Array;
+}
+
 export interface Gfx {
   fill(x: number, y: number, w: number, h: number, c: number): void;
+  /** Draws a palette bitmap; with `tile` it repeats to fill the w x h area. */
+  blit(bmp: Bitmap, x: number, y: number, tile?: { w: number; h: number }): void;
   text(x: number, y: number, s: string, c: number, font?: FontId): void;
   icon(x: number, y: number, id: string, scale?: number): void;
   clip(x: number, y: number, w: number, h: number): void;
@@ -107,6 +151,25 @@ export interface Scheme {
 }
 
 /** "Windows Default" as the brief describes it. */
+export const SCHEME_KEYS: Array<[keyof Scheme, string]> = [
+  ['desktop', 'Background'],
+  ['workspace', 'AppWorkspace'],
+  ['window', 'Window'],
+  ['windowText', 'WindowText'],
+  ['menu', 'Menu'],
+  ['menuText', 'MenuText'],
+  ['activeTitle', 'ActiveTitle'],
+  ['inactiveTitle', 'InactiveTitle'],
+  ['activeText', 'TitleText'],
+  ['inactiveText', 'InactiveTitleText'],
+  ['frame', 'ActiveBorder'],
+  ['face', 'ButtonFace'],
+  ['shadow', 'ButtonShadow'],
+  ['light', 'ButtonHilight'],
+  ['hilite', 'Hilight'],
+  ['hiliteText', 'HilightText'],
+];
+
 export const DEFAULT_SCHEME: Scheme = {
   desktop: C.silver,
   workspace: C.silver,
@@ -126,11 +189,14 @@ export const DEFAULT_SCHEME: Scheme = {
   hiliteText: C.white,
 };
 
-/** White top/left and dark bottom/right edges (or the reverse when sunken). */
+/** The colours in force: the desktop edits this object when the user picks a colour scheme. */
+export const theme: Scheme = { ...DEFAULT_SCHEME };
+
+/** Light top/left and dark bottom/right edges (or the reverse when sunken). */
 export function bevel(g: Gfx, x: number, y: number, w: number, h: number, raised: boolean, depth = 1): void {
   for (let i = 0; i < depth; i++) {
-    const tl = raised ? C.white : C.gray;
-    const br = raised ? C.gray : C.white;
+    const tl = raised ? theme.light : theme.shadow;
+    const br = raised ? theme.shadow : theme.light;
     g.fill(x + i, y + i, w - i * 2, 1, tl);
     g.fill(x + i, y + i, 1, h - i * 2, tl);
     g.fill(x + i, y + h - 1 - i, w - i * 2, 1, br);
@@ -148,24 +214,24 @@ export function drawButton(
   const t = o.def ? 2 : 1;
   g.fill(r.x + 1, r.y, r.w - 2, r.h, C.black);
   g.fill(r.x, r.y + 1, r.w, r.h - 2, C.black);
-  g.fill(r.x + t, r.y + t, r.w - t * 2, r.h - t * 2, C.silver);
+  g.fill(r.x + t, r.y + t, r.w - t * 2, r.h - t * 2, theme.face);
   const ix = r.x + t;
   const iy = r.y + t;
   const iw = r.w - t * 2;
   const ih = r.h - t * 2;
   if (o.pressed) {
-    g.fill(ix, iy, iw, 1, C.gray);
-    g.fill(ix, iy, 1, ih, C.gray);
+    g.fill(ix, iy, iw, 1, theme.shadow);
+    g.fill(ix, iy, 1, ih, theme.shadow);
   } else {
     bevel(g, ix, iy, iw, ih, true);
-    g.fill(ix + 1, iy + ih - 2, iw - 2, 1, C.gray);
-    g.fill(ix + iw - 2, iy + 1, 1, ih - 2, C.gray);
+    g.fill(ix + 1, iy + ih - 2, iw - 2, 1, theme.shadow);
+    g.fill(ix + iw - 2, iy + 1, 1, ih - 2, theme.shadow);
   }
   const plain = stripAmp(label);
   const off = o.pressed ? 1 : 0;
   const tx = r.x + Math.floor((r.w - tw(plain, 'sys')) / 2) + off;
   const ty = r.y + Math.floor((r.h - FONT_H.sys) / 2) + off;
-  drawLabel(g, tx, ty, label, o.disabled ? C.gray : C.black, 'sys');
+  drawLabel(g, tx, ty, label, o.disabled ? theme.shadow : C.black, 'sys');
   if (o.focus) g.dotted(tx - 3, ty, tw(plain, 'sys') + 6, FONT_H.sys, C.black);
 }
 
@@ -240,11 +306,11 @@ export function vScrollThumb(y: number, h: number, pos: number, max: number): nu
 
 /** Vertical scroll bar: arrow buttons, a dithered track and a square scroll box. */
 export function drawVScroll(g: Gfx, x: number, y: number, h: number, pos: number, max: number): void {
-  g.checker(x, y, SCROLL_W, h, C.silver, C.white);
+  g.checker(x, y, SCROLL_W, h, theme.face, theme.light);
   g.fill(x - 1, y, 1, h, C.black);
   for (const up of [true, false]) {
     const by = up ? y : y + h - SCROLL_W;
-    g.fill(x, by, SCROLL_W, SCROLL_W, C.silver);
+    g.fill(x, by, SCROLL_W, SCROLL_W, theme.face);
     bevel(g, x, by, SCROLL_W, SCROLL_W - 1, true);
     g.fill(x, up ? by + SCROLL_W - 1 : by, SCROLL_W, 1, C.black);
     arrowGlyph(g, x, by + (up ? 0 : 1), up);
@@ -252,8 +318,30 @@ export function drawVScroll(g: Gfx, x: number, y: number, h: number, pos: number
   if (max > 0 && h >= SCROLL_W * 3) {
     const ty = vScrollThumb(y, h, pos, max);
     g.fill(x, ty - 1, SCROLL_W, SCROLL_W + 2, C.black);
-    g.fill(x, ty, SCROLL_W, SCROLL_W, C.silver);
+    g.fill(x, ty, SCROLL_W, SCROLL_W, theme.face);
     bevel(g, x, ty, SCROLL_W, SCROLL_W, true);
+  }
+}
+
+/** Horizontal scroll bar; the same parts as the vertical one, turned on its side. */
+export function drawHScroll(g: Gfx, x: number, y: number, w: number, pos: number, max: number): void {
+  g.checker(x, y, w, SCROLL_W, theme.face, theme.light);
+  g.fill(x, y - 1, w, 1, C.black);
+  for (const left of [true, false]) {
+    const bx = left ? x : x + w - SCROLL_W;
+    g.fill(bx, y, SCROLL_W, SCROLL_W, theme.face);
+    bevel(g, bx, y, SCROLL_W - 1, SCROLL_W, true);
+    g.fill(left ? bx + SCROLL_W - 1 : bx, y, 1, SCROLL_W, C.black);
+    for (let i = 0; i < 4; i++) {
+      const hh = left ? 1 + i * 2 : 7 - i * 2;
+      g.fill(bx + 5 + i + (left ? 0 : 1), y + 8 - (hh + 1) / 2, 1, hh, C.black);
+    }
+  }
+  if (max > 0 && w >= SCROLL_W * 3) {
+    const tx = vScrollThumb(x, w, pos, max);
+    g.fill(tx - 1, y, SCROLL_W + 2, SCROLL_W, C.black);
+    g.fill(tx, y, SCROLL_W, SCROLL_W, theme.face);
+    bevel(g, tx, y, SCROLL_W, SCROLL_W, true);
   }
 }
 

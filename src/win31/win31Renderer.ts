@@ -1,5 +1,5 @@
 import { WIN31_BORDER_X, WIN31_BORDER_Y, WIN31_GFX_BORDER, type Win31Engine } from './win31Engine';
-import { CURSORS, FONT_H, FontId, Gfx, setTextMeasurer, WIN_PALETTE } from './win31Gfx';
+import { Bitmap, colorRgb, CURSORS, FONT_H, FontId, Gfx, nearestPalette, setTextMeasurer, WIN_PALETTE } from './win31Gfx';
 import { getIcon, ICON_TRANSPARENT } from './win31Icons';
 import { TEXT_COLS, TEXT_ROWS } from './win31Screen';
 import { drawSplash } from './win31Splash';
@@ -260,21 +260,90 @@ function iconCanvas(id: string): HTMLCanvasElement {
 }
 
 const checkers = new Map<number, CanvasPattern | null>();
+const dithers = new Map<number, CanvasPattern | null>();
+const bitmaps = new Map<string, HTMLCanvasElement>();
+const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+
+/** A colour the 16-colour card cannot show solid: a 4x4 ordered dither of the palette that averages out to it. */
+function ditherPattern(ctx: CanvasRenderingContext2D, c: number): CanvasPattern | null {
+  let pat = dithers.get(c);
+  if (pat !== undefined) return pat;
+  const [r, g, b] = colorRgb(c);
+  const cv = document.createElement('canvas');
+  cv.width = 4;
+  cv.height = 4;
+  const cg = cv.getContext('2d')!;
+  // bright primaries when every channel is 0 or above half, otherwise the dark half of the palette
+  const hi = Math.max(r, g, b) > 128;
+  const top = hi ? 255 : 128;
+  for (let i = 0; i < 16; i++) {
+    const t = (BAYER4[i] + 0.5) / 16;
+    const on = (v: number) => (v / top > t ? top : 0);
+    let rr = on(r);
+    let gg = on(g);
+    let bb = on(b);
+    if (hi && rr === 0 && gg === 0 && bb === 0 && Math.min(r, g, b) / 255 > t * 0.5) rr = gg = bb = 128;
+    if (!hi && rr === 128 && gg === 128 && bb === 128) rr = gg = bb = 128;
+    cg.fillStyle = `rgb(${rr},${gg},${bb})`;
+    cg.fillRect(i % 4, Math.floor(i / 4), 1, 1);
+  }
+  pat = ctx.createPattern(cv, 'repeat');
+  dithers.set(c, pat);
+  return pat;
+}
+
+function bitmapCanvas(bmp: Bitmap): HTMLCanvasElement {
+  let c = bitmaps.get(bmp.key);
+  if (!c) {
+    c = document.createElement('canvas');
+    c.width = bmp.w;
+    c.height = bmp.h;
+    const g = c.getContext('2d')!;
+    const img = g.createImageData(bmp.w, bmp.h);
+    for (let i = 0; i < bmp.px.length; i++) {
+      const [r, gg, b] = colorRgb(bmp.px[i] & 15);
+      img.data[i * 4] = r;
+      img.data[i * 4 + 1] = gg;
+      img.data[i * 4 + 2] = b;
+      img.data[i * 4 + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+    if (bitmaps.size > 60) bitmaps.clear();
+    bitmaps.set(bmp.key, c);
+  }
+  return c;
+}
 
 class CanvasGfx implements Gfx {
   constructor(private ctx: CanvasRenderingContext2D) {}
 
   fill(x: number, y: number, w: number, h: number, c: number): void {
     if (w <= 0 || h <= 0) return;
-    this.ctx.fillStyle = WIN_PALETTE[c] ?? '#000000';
+    this.ctx.fillStyle = c < 16 ? (WIN_PALETTE[c] ?? '#000000') : (ditherPattern(this.ctx, c) ?? '#000000');
     this.ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+  }
+
+  blit(bmp: Bitmap, x: number, y: number, tile?: { w: number; h: number }): void {
+    const cv = bitmapCanvas(bmp);
+    if (!tile) {
+      this.ctx.drawImage(cv, Math.round(x), Math.round(y));
+      return;
+    }
+    const pat = this.ctx.createPattern(cv, 'repeat');
+    if (!pat) return;
+    this.ctx.save();
+    this.ctx.translate(Math.round(x), Math.round(y));
+    this.ctx.fillStyle = pat;
+    this.ctx.fillRect(0, 0, tile.w, tile.h);
+    this.ctx.restore();
   }
 
   text(x: number, y: number, str: string, c: number, font: FontId = 'sys'): void {
     let px = Math.round(x);
     const py = Math.round(y);
+    const ink = nearestPalette(c);
     for (const ch of str) {
-      const gl = winGlyph(font, ch, c);
+      const gl = winGlyph(font, ch, ink);
       if (gl) this.ctx.drawImage(gl, px, py);
       px += advance(font, ch);
     }
@@ -296,7 +365,7 @@ class CanvasGfx implements Gfx {
   }
 
   dotted(x: number, y: number, w: number, h: number, c: number): void {
-    this.ctx.fillStyle = WIN_PALETTE[c] ?? '#000000';
+    this.ctx.fillStyle = WIN_PALETTE[nearestPalette(c)] ?? '#000000';
     for (let i = 0; i < w; i += 2) {
       this.ctx.fillRect(x + i, y, 1, 1);
       this.ctx.fillRect(x + i, y + h - 1, 1, 1);
@@ -320,6 +389,8 @@ class CanvasGfx implements Gfx {
   }
 
   checker(x: number, y: number, w: number, h: number, c1: number, c2: number): void {
+    c1 = nearestPalette(c1);
+    c2 = nearestPalette(c2);
     const key = c1 * 16 + c2;
     let pat = checkers.get(key);
     if (pat === undefined) {
@@ -350,7 +421,7 @@ class CanvasGfx implements Gfx {
     const sx = x < ex ? 1 : -1;
     const sy = y < ey ? 1 : -1;
     let err = dx + dy;
-    this.ctx.fillStyle = WIN_PALETTE[c] ?? '#000000';
+    this.ctx.fillStyle = WIN_PALETTE[nearestPalette(c)] ?? '#000000';
     for (let guard = 0; guard < 4000; guard++) {
       this.ctx.fillRect(x, y, 1, 1);
       if (x === ex && y === ey) break;
