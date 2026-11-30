@@ -122,8 +122,6 @@ export class Basic {
   private bg = 0;
   private gx = 0;
   private gy = 0;
-  private start: number;
-  private blocks = new Map<number, number>();
   /** Keys waiting for INKEY$. */
   public keys: string[] = [];
   /** What the user typed for the INPUT the program is waiting on. */
@@ -136,11 +134,11 @@ export class Basic {
     source: string,
     private io: BasIo
   ) {
-    this.start = io.now().getTime();
     this.load(source);
   }
 
   private load(source: string): void {
+    const procs = new Set(Array.from(source.matchAll(/^\s*(?:SUB|FUNCTION)\s+([A-Za-z][A-Za-z0-9.]*[$%!#&]?)/gim), (m) => m[1].toUpperCase()));
     source.split('\n').forEach((text, line) => {
       let toks = tokenize(text, line);
       if (!toks.length) return;
@@ -148,7 +146,7 @@ export class Basic {
       if (toks[0].t === 'num' && Number.isInteger(toks[0].v)) {
         this.labels.set(String(toks[0].v), this.stmts.length);
         toks = toks.slice(1);
-      } else if (toks[0].t === 'id' && isOp(toks[1], ':') && !KEYWORDS.has(toks[0].v)) {
+      } else if (toks[0].t === 'id' && isOp(toks[1], ':') && !KEYWORDS.has(toks[0].v) && !procs.has(toks[0].v)) {
         this.labels.set(toks[0].v, this.stmts.length);
         toks = toks.slice(2);
       }
@@ -560,7 +558,6 @@ export class Basic {
   }
 
   private callFunction(name: string, args: Val[]): Val {
-    const sub = this.subs.get(name)!;
     if (this.frames.length > 60) this.fail('Out of stack space');
     const savePc = this.pc;
     const saveToks = this.toks;
@@ -581,9 +578,7 @@ export class Basic {
     this.toks = saveToks;
     this.p = saveP;
     this.line = saveLine;
-    const v = this.lastResult;
-    void sub;
-    return v;
+    return this.lastResult;
   }
 
   private lastResult: Val = 0;
@@ -629,13 +624,17 @@ export class Basic {
     this.toks = toks;
     this.p = 0;
     const first = toks[0];
+    if (isOp(first, '?')) {
+      this.p = 1;
+      this.print();
+      return;
+    }
     if (first.t !== 'id') this.fail('Syntax error');
     const kw = first.v;
     this.p = 1;
     const scr = this.io.screen;
     switch (kw) {
       case 'PRINT':
-      case '?':
         this.print();
         return;
       case 'CLS':
@@ -648,9 +647,7 @@ export class Basic {
       case 'INPUT': {
         let prompt = '';
         let mark = true;
-        let lineInput = false;
-        void lineInput;
-        if (this.eatOp(';')) void 0;
+        this.eatOp(';');
         if (this.peek()?.t === 'str') {
           prompt = (this.toks[this.p++] as { v: string }).v;
           if (this.eatOp(',')) mark = false;
@@ -784,9 +781,15 @@ export class Basic {
       case 'NEXT': {
         const base = this.frames.length ? this.frames[this.frames.length - 1].depth.fors : 0;
         do {
+          const named = this.toks[this.p++];
+          if (named?.t === 'id') {
+            // loops left by GOTO are dropped
+            let k = this.fors.length - 1;
+            while (k >= base && this.fors[k].v !== named.v) k--;
+            if (k >= base) this.fors.length = k + 1;
+          }
           const f = this.fors[this.fors.length - 1];
           if (!f || this.fors.length <= base) this.fail('NEXT without FOR');
-          this.p++;
           const next = (this.getVar(f.v) as number) + f.step;
           this.setVar(f.v, next);
           if (f.step >= 0 ? next > f.limit : next < f.limit) this.fors.pop();
