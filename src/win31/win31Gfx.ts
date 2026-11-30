@@ -11,9 +11,9 @@ export const C = {
   gray: 8, red: 9, lime: 10, yellow: 11, blue: 12, magenta: 13, cyan: 14, white: 15,
 } as const;
 
-/** 'sys' is the bold System font of titles and menus; 'sans' is MS Sans Serif for dialogs and labels. */
-export type FontId = 'sys' | 'sans';
-export const FONT_H: Record<FontId, number> = { sys: 16, sans: 13 };
+/** 'sys' is the bold System font of titles, menus and dialogs; 'sans' is the small face of icon labels; 'title' is display lettering. */
+export type FontId = 'sys' | 'sans' | 'title';
+export const FONT_H: Record<FontId, number> = { sys: 16, sans: 13, title: 36 };
 
 export interface Rect {
   x: number;
@@ -39,7 +39,7 @@ export interface Gfx {
   line(x1: number, y1: number, x2: number, y2: number, c: number): void;
 }
 
-let measurer: (s: string, font: FontId) => number = (s, font) => s.length * (font === 'sys' ? 8 : 6);
+let measurer: (s: string, font: FontId) => number = (s, font) => s.length * (font === 'sys' ? 8 : font === 'sans' ? 6 : 20);
 
 /** The renderer installs the real glyph widths; tests run on the fixed-width fallback. */
 export function setTextMeasurer(fn: (s: string, font: FontId) => number): void {
@@ -222,3 +222,56 @@ export const CURSORS: Record<CursorId, { rows: string[]; hx: number; hy: number 
   size_nwse: { rows: diagonal(false), hx: 7, hy: 7 },
   size_nesw: { rows: diagonal(true), hx: 7, hy: 7 },
 };
+
+export const SCROLL_W = 16;
+
+function arrowGlyph(g: Gfx, x: number, y: number, up: boolean): void {
+  for (let i = 0; i < 4; i++) {
+    const w = up ? 1 + i * 2 : 7 - i * 2;
+    g.fill(x + 8 - (w + 1) / 2, y + 5 + i, w, 1, C.black);
+  }
+  g.fill(x + 6, y + (up ? 9 : 3), 3, 2, C.black);
+}
+
+/** Where the scroll box sits for a bar of height h showing position pos of max. */
+export function vScrollThumb(y: number, h: number, pos: number, max: number): number {
+  const travel = Math.max(0, h - SCROLL_W * 3);
+  return y + SCROLL_W + (max > 0 ? Math.round((travel * Math.min(pos, max)) / max) : 0);
+}
+
+/** Vertical scroll bar: arrow buttons, a dithered track and a square scroll box. */
+export function drawVScroll(g: Gfx, x: number, y: number, h: number, pos: number, max: number): void {
+  g.checker(x, y, SCROLL_W, h, C.silver, C.white);
+  g.fill(x - 1, y, 1, h, C.black);
+  for (const up of [true, false]) {
+    const by = up ? y : y + h - SCROLL_W;
+    g.fill(x, by, SCROLL_W, SCROLL_W, C.silver);
+    bevel(g, x, by, SCROLL_W, SCROLL_W - 1, true);
+    g.fill(x, up ? by + SCROLL_W - 1 : by, SCROLL_W, 1, C.black);
+    arrowGlyph(g, x, by + (up ? 0 : 1), up);
+  }
+  if (max > 0 && h >= SCROLL_W * 3) {
+    const ty = vScrollThumb(y, h, pos, max);
+    g.fill(x, ty - 1, SCROLL_W, SCROLL_W + 2, C.black);
+    g.fill(x, ty, SCROLL_W, SCROLL_W, C.silver);
+    bevel(g, x, ty, SCROLL_W, SCROLL_W, true);
+  }
+}
+
+export type ScrollHit = 'up' | 'down' | 'pgup' | 'pgdn' | 'thumb';
+
+export function vScrollHit(y: number, h: number, pos: number, max: number, my: number): ScrollHit {
+  if (my < y + SCROLL_W) return 'up';
+  if (my >= y + h - SCROLL_W) return 'down';
+  const ty = vScrollThumb(y, h, pos, max);
+  if (my < ty) return 'pgup';
+  if (my >= ty + SCROLL_W) return 'pgdn';
+  return 'thumb';
+}
+
+export function rectOutline(g: Gfx, x: number, y: number, w: number, h: number, c: number): void {
+  g.fill(x, y, w, 1, c);
+  g.fill(x, y + h - 1, w, 1, c);
+  g.fill(x, y, 1, h, c);
+  g.fill(x + w - 1, y, 1, h, c);
+}
