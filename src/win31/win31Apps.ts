@@ -1,5 +1,6 @@
 import { aboutBox, Dialog } from './win31Dialog';
 import { C, drawVScroll, FONT_H, Gfx, Rect, SCROLL_W, tw, vScrollHit } from './win31Gfx';
+import { FileMan } from './win31Fileman';
 import { ALL_ICONS } from './win31Icons';
 import { Progman } from './win31Progman';
 import type { KeyLike } from './win31Types';
@@ -204,6 +205,7 @@ class IconGallery implements Content {
 export const WIN_APPS: Record<string, AppDef> = {
   'PROGMAN.EXE': { icon: 'group', create: (ui) => new Progman(ui).frame },
   'TASKMAN.EXE': { icon: 'tasks', create: (ui) => taskList(ui) },
+  'WINFILE.EXE': { icon: 'fileman', create: (ui) => new FileMan(ui).frame },
   'CLOCK.EXE': { icon: 'clock', create: (ui) => new Clock(ui).frame },
   'ICONGAL.EXE': { icon: 'pbrush', create: (ui) => new IconGallery(ui).frame },
 };

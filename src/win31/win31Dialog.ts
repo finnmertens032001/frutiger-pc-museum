@@ -661,7 +661,7 @@ export function msgBox(ui: Desktop, title: string, text: string, icon: BoxIcon, 
   const lines = wrapText(text, 330, 'sys');
   const tx = icon ? 62 : 18;
   const textW = Math.max(...lines.map((l) => tw(l)));
-  const bw = 72;
+  const bw = Math.max(72, ...buttons.map((b) => tw(b) + 22));
   const total = buttons.length * bw + (buttons.length - 1) * 10;
   const w = Math.max(tx + textW + 18, total + 36, tw(title) + 64);
   const th = Math.max(lines.length * ROW, icon ? 32 : 0);

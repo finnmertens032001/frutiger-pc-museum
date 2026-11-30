@@ -669,6 +669,10 @@ interface MenuState {
 /** What the Windows side needs from the PC underneath it. */
 export interface WinSys {
   volume(drive: string): { vol: FatVolume | null; status: VolumeStatus; kind: 'hdd' | 'fdd' | 'cd' };
+  /** The disk in a drive even when it is unformatted (Format Disk needs it). */
+  rawVolume(drive: string): FatVolume | null;
+  /** Sets the PC's clock (Date/Time in Control Panel). */
+  setNow(d: Date): void;
   now(): Date;
   sound(kind: Win31Sound): void;
   changed(): void;
