@@ -1,5 +1,5 @@
 import { aboutBox, Ctl, Dialog, msgBox } from './win31Dialog';
-import { Gfx, inRect, Rect, tw, wrapText } from './win31Gfx';
+import { drawVScroll, Gfx, inRect, Rect, SCROLL_W, tw, vScrollHit, wrapText } from './win31Gfx';
 import { ICON_LIBRARY } from './win31Icons';
 import { iniGet, iniSection, iniSet } from './win31Ini';
 import type { KeyLike } from './win31Types';
@@ -68,6 +68,8 @@ class Group implements Content {
   public items: PmItem[] = [];
   public sel = 0;
   public frame: Frame;
+  /** Pixels scrolled down when the icons do not fit the window. */
+  public top = 0;
 
   constructor(
     public pm: Progman,
@@ -101,14 +103,49 @@ class Group implements Content {
     });
   }
 
+  private contentH(): number {
+    return this.items.reduce((m, it) => Math.max(m, it.y + CELL_H), 0);
+  }
+
+  /** Lays out for a client area and says whether a scroll bar is needed and how far it can go. */
+  private layout(r: Rect): { bar: boolean; max: number } {
+    if (this.pm.autoArrange) this.arrange(r.w);
+    let bar = this.contentH() > r.h;
+    if (bar && this.pm.autoArrange) {
+      this.arrange(r.w - SCROLL_W - 1);
+      bar = true;
+    }
+    const max = bar ? Math.max(0, this.contentH() - r.h) : 0;
+    this.top = Math.max(0, Math.min(max, this.top));
+    return { bar, max };
+  }
+
+  /** Scrolls so the selected icon is in view. */
+  public reveal(): void {
+    const it = this.items[this.sel];
+    const r = this.frame.client();
+    if (!it || this.frame.state === 'min') return;
+    this.layout(r);
+    if (it.y < this.top) this.top = it.y;
+    if (it.y + CELL_H > this.top + r.h) this.top = it.y + CELL_H - r.h;
+  }
+
   public draw(g: Gfx, r: Rect): void {
     const s = this.pm.ui.scheme;
     g.fill(r.x, r.y, r.w, r.h, s.window);
-    if (this.pm.autoArrange) this.arrange(r.w);
+    const { bar, max } = this.layout(r);
+    if (bar) drawVScroll(g, r.x + r.w - SCROLL_W, r.y, r.h, this.top, max);
     const live = this.pm.mdi.active === this.frame && this.pm.ui.host.active === this.pm.frame;
+    if (bar) g.clip(r.x, r.y, r.w - SCROLL_W - 1, r.h);
+    this.drawItems(g, r, live);
+    if (bar) g.unclip();
+  }
+
+  private drawItems(g: Gfx, r: Rect, live: boolean): void {
+    const s = this.pm.ui.scheme;
     this.items.forEach((it, i) => {
       const x = r.x + it.x;
-      const y = r.y + it.y;
+      const y = r.y + it.y - this.top;
       g.icon(x + 21, y + 3, it.icon);
       const hot = live && i === this.sel;
       wrapText(it.title, CELL_W - 2, 'sans')
@@ -128,7 +165,15 @@ class Group implements Content {
 
   public onMouse(ev: MouseEv): void {
     if ((ev.kind !== 'down' && ev.kind !== 'dbl') || ev.btn !== 0) return;
-    const i = this.itemAt(ev.x - ev.r.x, ev.y - ev.r.y);
+    const { bar, max } = this.layout(ev.r);
+    if (bar && ev.x >= ev.r.x + ev.r.w - SCROLL_W) {
+      const hit = vScrollHit(ev.r.y, ev.r.h, this.top, max, ev.y);
+      const d = hit === 'up' ? -CELL_H / 2 : hit === 'down' ? CELL_H / 2 : hit === 'pgup' ? -ev.r.h : hit === 'pgdn' ? ev.r.h : 0;
+      this.top = Math.max(0, Math.min(max, this.top + d));
+      this.pm.ui.invalidate();
+      return;
+    }
+    const i = this.itemAt(ev.x - ev.r.x, ev.y - ev.r.y + this.top);
     if (i < 0) return;
     this.sel = i;
     if (ev.kind === 'dbl') this.pm.launch(this.items[i]);
@@ -138,10 +183,12 @@ class Group implements Content {
   public onKey(e: KeyLike): boolean {
     const n = this.items.length;
     if (n === 0) return false;
-    const cols = Math.max(1, Math.floor(this.frame.client().w / CELL_W));
+    const first = this.items[0];
+    const cols = Math.max(1, this.items.filter((it) => it.y === first.y).length);
     const step: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -cols, ArrowDown: cols, Home: -n, End: n };
     if (e.key in step) {
       this.sel = Math.max(0, Math.min(n - 1, this.sel + step[e.key]));
+      this.reveal();
       return true;
     }
     if (e.key === 'Enter') {
@@ -154,6 +201,7 @@ class Group implements Content {
         const i = (this.sel + d) % n;
         if (this.items[i].title.toLowerCase().startsWith(k)) {
           this.sel = i;
+          this.reveal();
           return true;
         }
       }
@@ -371,15 +419,15 @@ export class Progman implements Content {
           dst.sel = dst.items.length - 1;
           this.saveGroup(src);
         } else if (this.autoArrange) {
-          const cols = Math.max(1, Math.floor(c.w / CELL_W));
-          const at = Math.max(0, Math.min(src.items.length - 1, Math.floor((y - c.y) / CELL_H) * cols + Math.min(cols - 1, Math.floor((x - c.x) / CELL_W))));
+          const cols = Math.max(1, src.items.filter((o) => o.y === src.items[0].y).length);
+          const at = Math.max(0, Math.min(src.items.length - 1, Math.floor((y - c.y + src.top) / CELL_H) * cols + Math.min(cols - 1, Math.floor((x - c.x) / CELL_W))));
           src.items.splice(src.items.indexOf(it), 1);
           src.items.splice(at, 0, it);
           src.sel = at;
         }
         if (open) {
           it.x = Math.max(0, x - c.x - 37);
-          it.y = Math.max(0, y - c.y - 19);
+          it.y = Math.max(0, y - c.y - 19 + dst.top);
         }
         this.saveGroup(dst);
       },
@@ -698,6 +746,7 @@ export class Progman implements Content {
               data.y = Math.floor(n / cols) * CELL_H;
               g.items.push(data);
               g.sel = n;
+              g.reveal();
             }
             this.saveGroup(g);
           };

@@ -78,7 +78,7 @@ function itemPos(pm: Progman, group: string, item: string): [number, number] {
   const g = pm.groups.find((x) => x.title === group)!;
   const it = g.items.find((x) => x.title === item)!;
   const c = g.frame.client();
-  return [c.x + it.x + 37, c.y + it.y + 18];
+  return [c.x + it.x + 37, c.y + it.y - g.top + 18];
 }
 
 describe('INI files', () => {
@@ -368,6 +368,9 @@ describe('Program Manager', () => {
     expect(pm.groups[0].items.map((i) => i.title)).toContain('My Clock');
     const grp = e.c.root.dirs['WINDOWS'].files['MAIN.GRP'].content;
     expect(grp).toContain('Item=My Clock|clock.exe||clock|');
+    // the ninth icon does not fit the window: it is scrolled into view, and a double-click starts it
+    ui.draw(NULL_GFX);
+    expect(pm.groups[0].top).toBeGreaterThan(0);
     click(e, ...itemPos(pm, 'Main', 'My Clock'), true);
     expect(ui.host.active!.title).toBe('Clock');
   });
@@ -396,7 +399,7 @@ describe('Program Manager', () => {
     expect(win.files['MYTOOLS.GRP']).toBeDefined();
     expect(win.files['PROGMAN.INI'].content).toContain('Group6=C:\\WINDOWS\\MYTOOLS.GRP');
     pm.onMenu('delete'); // the new, empty group is active
-    expect(dialog(ui).spec.ctls[0].text).toBe("Are you sure you want to delete the group 'My Tools'?");
+    expect(dialog(ui).spec.ctls[0].text?.replace(/\n/g, ' ')).toBe("Are you sure you want to delete the group 'My Tools'?");
     e.onKeyDown(key('y'));
     expect(pm.groups.map((g) => g.title)).not.toContain('My Tools');
     expect(win.files['MYTOOLS.GRP']).toBeUndefined();
