@@ -77,6 +77,8 @@ export class Frame {
   public canMin = true;
   public canMax = true;
   public dialog = false;
+  /** A dialog-shaped window that is a program of its own (Character Map) and so appears in the Task List. */
+  public task = false;
   public minW = 130;
   public minH = 70;
   public iconX = -1;
@@ -899,7 +901,7 @@ export class Desktop {
 
   /** Running applications, front first (dialogs are not tasks). */
   public tasks(): Frame[] {
-    return [...this.host.frames].reverse().filter((f) => !f.dialog);
+    return [...this.host.frames].reverse().filter((f) => !f.dialog || f.task);
   }
 
   public taskList(): void {

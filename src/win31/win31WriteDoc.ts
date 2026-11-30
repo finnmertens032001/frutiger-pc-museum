@@ -83,7 +83,8 @@ export function docText(d: Doc): string {
 
 const MAGIC = '1\u00be\u00ab';
 const SPLIT = '\u00ff\n';
-const scramble = (s: string): string => Array.from(s, (c) => String.fromCharCode(c.charCodeAt(0) ^ 0x80)).join('');
+/** Turns text into the unreadable upper half of the character set and back (file formats that are not plain text). */
+export const scramble = (s: string): string => Array.from(s, (c) => String.fromCharCode(c.charCodeAt(0) ^ 0x80)).join('');
 
 type Packed = { a: Align; s: number; l: number; r: number; f: number; runs: Array<[number, number]>; pic?: string; x?: number };
 
