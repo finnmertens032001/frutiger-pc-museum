@@ -1,6 +1,7 @@
 import { BiosSetup, CMOS_DEFAULTS, drawPost, drawSysConfig, POST_END } from './win31Bios';
 import { EditProgram } from './win31Edit';
 import { DefragProgram, FdiskProgram, ScanDiskProgram } from './win31Programs';
+import { WIN_APPS } from './win31Apps';
 import { TextScreen } from './win31Screen';
 import { fmtDate, fmtTime, Proc, Shell } from './win31Shell';
 import {
@@ -19,6 +20,7 @@ import {
   Win31Sound,
 } from './win31Types';
 import { createSeedC, createSeedFloppies, getDir, isBootable, mergeSeed, textSize, to83 } from './win31Vfs';
+import { Desktop, SCREEN_H, SCREEN_W, WinSys } from './win31Wm';
 
 export const WIN31_STORAGE_KEY = 'win31';
 /** VGA text mode is 720x400; the canvas adds the dark overscan border a CRT shows around it. */
@@ -26,7 +28,9 @@ export const WIN31_BORDER_X = 24;
 export const WIN31_BORDER_Y = 16;
 export const WIN31_TEXT_W = 720 + WIN31_BORDER_X * 2;
 export const WIN31_TEXT_H = 400 + WIN31_BORDER_Y * 2;
-const SAVE_VERSION = 1;
+/** Windows runs in 640x480 graphics; the canvas adds the overscan border around it. */
+export const WIN31_GFX_BORDER = 16;
+const SAVE_VERSION = 2;
 
 const BARE_CONFIG: BootConfig = {
   bootDrive: 'C',
@@ -102,15 +106,24 @@ const HALT_TEXT: Record<HaltKind, string> = {
 };
 
 /** The 486 DX2-66: power and boot state machine, CMOS, disks, and the MS-DOS session. */
-export class Win31Engine implements ShellHost {
+export class Win31Engine implements ShellHost, WinSys {
   public screen = new TextScreen();
   public shell: Shell;
   public bootPhase: Win31BootPhase = 'off';
   public haltKind: HaltKind | null = null;
   public dirty = true;
   public cursorOn = true;
-  public screenWidth = WIN31_TEXT_W;
-  public screenHeight = WIN31_TEXT_H;
+  /** The Windows session, once its desktop is up. */
+  public desktop: Desktop | null = null;
+  /** What the video card shows: 80x25 text, or 640x480 graphics with the logo or the desktop. */
+  public gfx: 'none' | 'splash' | 'desktop' = 'none';
+  /** Seconds of black picture left while the monitor follows a video mode change. */
+  public blackout = 0;
+  /** A full-screen MS-DOS session started from Windows. */
+  public box: { shell: Shell; screen: TextScreen } | null = null;
+  public winStage: 'load' | 'splash' | 'run' | 'exit' = 'load';
+  private winT = 0;
+  private seekT = 0;
 
   public c: FatVolume;
   public floppies: Record<Win31FloppyId, FatVolume>;
@@ -153,7 +166,24 @@ export class Win31Engine implements ShellHost {
       // Shown already switched on in the hall: run the boot without its delays.
       this.startBoot();
       if (this.bootPhase === 'dos') this.shell.drain();
+      if (this.bootPhase === 'windows') {
+        this.enterDesktop();
+        this.desktop?.skipBusy();
+      }
     }
+  }
+
+  public get screenWidth(): number {
+    return this.gfx === 'none' ? WIN31_TEXT_W : SCREEN_W + WIN31_GFX_BORDER * 2;
+  }
+
+  public get screenHeight(): number {
+    return this.gfx === 'none' ? WIN31_TEXT_H : SCREEN_H + WIN31_GFX_BORDER * 2;
+  }
+
+  /** The text screen on show: the boot-time one, or the MS-DOS prompt opened from Windows. */
+  public get activeScreen(): TextScreen {
+    return this.box?.screen ?? this.screen;
   }
 
   // ---------------------------------------------------------------- persistence
@@ -338,6 +368,186 @@ export class Win31Engine implements ShellHost {
     return name === 'DEFRAG' ? new DefragProgram(drive, v.vol, activity) : new ScanDiskProgram(drive, v.vol, activity);
   }
 
+  // ---------------------------------------------------------------- Windows
+
+  public path(): string[] {
+    return (this.shell.env['PATH'] ?? '')
+      .split(';')
+      .map((p) => p.trim().toUpperCase())
+      .filter(Boolean);
+  }
+
+  /** WIN.COM: checks what 386 Enhanced mode needs, then hands the screen to Windows. */
+  public startWindows(_args: string): boolean {
+    if (this.bootPhase === 'windows') {
+      (this.box?.shell ?? this.shell).out('You are already running Enhanced mode Windows.\n');
+      return false;
+    }
+    if (!this.cfg.himem) {
+      this.shell.out(
+        'Missing HIMEM.SYS;\nMake sure that the file is in your Windows directory\nand that its location is correctly specified in your CONFIG.SYS file.\n'
+      );
+      return false;
+    }
+    this.bootPhase = 'windows';
+    this.winStage = 'load';
+    this.winT = 0;
+    this.seekT = 0;
+    this.screen.cursorVisible = false;
+    return true;
+  }
+
+  private enterDesktop(): void {
+    this.desktop = new Desktop(this, WIN_APPS);
+    this.desktop.start();
+    this.gfx = 'desktop';
+    this.winStage = 'run';
+    this.dirty = true;
+  }
+
+  private endWindows(): void {
+    this.desktop = null;
+    this.box = null;
+    this.gfx = 'none';
+    this.blackout = 0;
+  }
+
+  public dosSession(command: string | null): void {
+    const screen = new TextScreen();
+    const shell = new Shell(screen, this);
+    shell.env = { ...this.shell.env };
+    shell.cwd = { ...this.shell.cwd, C: ['WINDOWS'] };
+    shell.doskey = this.shell.doskey;
+    shell.onExit = () => {
+      this.box = null;
+      this.gfx = 'desktop';
+      this.blackout = 0.3;
+      this.desktop?.invalidate();
+      this.dirty = true;
+    };
+    this.box = { shell, screen };
+    this.gfx = 'none';
+    this.blackout = 0.3;
+    if (!command) {
+      screen.write(
+        ' \u25a0 Type EXIT and press ENTER to quit this MS-DOS prompt and\n   return to Windows.\n\n\nMicrosoft(R) MS-DOS(R) Version 6.22\n             (C)Copyright Microsoft Corp 1981-1994.\n'
+      );
+    }
+    shell.start(shell.session(command));
+    this.dirty = true;
+  }
+
+  private tickWindows(dt: number): void {
+    const slow = this.slow();
+    this.winT += dt;
+    if (this.winStage === 'load' || this.winStage === 'splash') {
+      this.seekT -= dt;
+      if (this.seekT <= 0) {
+        this.seekT = 0.28;
+        this.sound('hdd_seek');
+      }
+    }
+    switch (this.winStage) {
+      case 'load':
+        if (this.winT > 1.3 * slow) {
+          this.gfx = 'splash';
+          this.blackout = 0.35;
+          this.winStage = 'splash';
+          this.winT = 0;
+          this.dirty = true;
+        }
+        break;
+      case 'splash':
+        if (this.winT > 2.8 * slow) this.enterDesktop();
+        break;
+      case 'run': {
+        const d = this.desktop;
+        if (!d) break;
+        if (this.box) {
+          this.box.shell.tick(dt);
+          if (this.box?.shell.diskBusy === 'hdd') this.hddLed = 0.12;
+          if (this.box?.shell.diskBusy === 'fdd') this.fddLed = 0.2;
+          break;
+        }
+        d.tick(dt);
+        if (d.dirty) {
+          d.dirty = false;
+          this.dirty = true;
+        }
+        if (d.exitRequested) {
+          this.endWindows();
+          this.blackout = 0.45;
+          this.winStage = 'exit';
+          this.winT = 0;
+          this.screen.clear(0x07);
+          this.dirty = true;
+        }
+        break;
+      }
+      case 'exit':
+        if (this.winT > 0.5) {
+          this.bootPhase = 'dos';
+          this.screen.cursorVisible = true;
+          this.shell.resume();
+        }
+        break;
+    }
+  }
+
+  private toDesktop(sx: number, sy: number): [number, number] {
+    return [
+      Math.max(0, Math.min(SCREEN_W - 1, Math.round(sx - WIN31_GFX_BORDER))),
+      Math.max(0, Math.min(SCREEN_H - 1, Math.round(sy - WIN31_GFX_BORDER))),
+    ];
+  }
+
+  private get mouseLive(): Desktop | null {
+    return this.bootPhase === 'windows' && this.gfx === 'desktop' && !this.box ? this.desktop : null;
+  }
+
+  /** Mouse position in canvas pixels (overscan border included). */
+  public onMouseMove(sx: number, sy: number): void {
+    const d = this.mouseLive;
+    if (!d) return;
+    d.onMouseMove(...this.toDesktop(sx, sy));
+    this.dirty = true;
+  }
+
+  public onMouseDown(sx: number, sy: number, btn: number): boolean {
+    const d = this.mouseLive;
+    if (!d) return false;
+    const [x, y] = this.toDesktop(sx, sy);
+    d.onMouseDown(x, y, btn);
+    this.dirty = true;
+    return true;
+  }
+
+  public onMouseUp(sx: number, sy: number): void {
+    const d = this.mouseLive;
+    if (!d) return;
+    d.onMouseUp(...this.toDesktop(sx, sy));
+    this.dirty = true;
+  }
+
+  /** Whether AUTOEXEC.BAT ends by starting Windows. */
+  public get winAutostart(): boolean {
+    const f = this.c.root.files['AUTOEXEC.BAT'];
+    return !!f && f.content.split('\n').some((l) => /^\s*@?WIN(\.COM)?\s*$/i.test(l));
+  }
+
+  /** The hardware-panel switch: adds or removes the WIN line at the end of AUTOEXEC.BAT. */
+  public setWinAutostart(on: boolean): void {
+    const f = this.c.root.files['AUTOEXEC.BAT'];
+    if (!f || on === this.winAutostart) return;
+    const lines = f.content.split('\n').filter((l) => !/^\s*@?WIN(\.COM)?\s*$/i.test(l));
+    while (lines.length > 0 && !lines[lines.length - 1].trim()) lines.pop();
+    if (on) lines.push('WIN');
+    f.content = lines.join('\n');
+    f.size = textSize(f.content);
+    this.sound('switch');
+    this.changed();
+  }
+
   // ---------------------------------------------------------------- hardware
 
   public get powered(): boolean {
@@ -357,6 +567,7 @@ export class Win31Engine implements ShellHost {
       this.sound('hdd_spinup');
     } else {
       this.shell.stop();
+      this.endWindows();
       this.bootPhase = 'off';
       this.setup = null;
       this.cdAssigned = false;
@@ -370,6 +581,7 @@ export class Win31Engine implements ShellHost {
   private restart(warm: boolean): void {
     if (this.bootPhase === 'off') return;
     this.shell.stop();
+    this.endWindows();
     this.setup = null;
     this.cdAssigned = false;
     this.bootPhase = 'post';
@@ -531,12 +743,16 @@ export class Win31Engine implements ShellHost {
     if (this.blink >= 0.27) {
       this.blink = 0;
       this.cursorOn = !this.cursorOn;
-      if (this.screen.cursorVisible) this.dirty = true;
+      if (this.gfx === 'none' && this.activeScreen.cursorVisible) this.dirty = true;
     }
     this.hddLed = Math.max(0, this.hddLed - dt);
     this.fddLed = Math.max(0, this.fddLed - dt);
     if (this.shell.diskBusy === 'hdd') this.hddLed = 0.12;
     if (this.shell.diskBusy === 'fdd') this.fddLed = 0.2;
+    if (this.blackout > 0) {
+      this.blackout -= dt;
+      if (this.blackout <= 0) this.dirty = true;
+    }
 
     switch (this.bootPhase) {
       case 'warmup':
@@ -594,16 +810,23 @@ export class Win31Engine implements ShellHost {
       case 'dos':
         this.shell.tick(dt);
         break;
+      case 'windows':
+        this.tickWindows(dt);
+        break;
       default:
         break;
     }
-    if (this.screen.dirty) {
-      this.screen.dirty = false;
+    const shown = this.activeScreen;
+    if (shown.dirty) {
+      shown.dirty = false;
       this.dirty = true;
     }
   }
 
   public get wantsEscape(): boolean {
+    if (this.bootPhase === 'windows') {
+      return this.box ? (this.box.shell.program?.wantsEscape ?? false) : (this.desktop?.wantsEscape ?? false);
+    }
     return this.bootPhase === 'setup' || (this.bootPhase === 'dos' && (this.shell.program?.wantsEscape ?? false));
   }
 
@@ -634,6 +857,10 @@ export class Win31Engine implements ShellHost {
         if (this.bootStage && e.key === 'F5') this.f5 = true;
         this.shell.onKey(e);
         break;
+      case 'windows':
+        if (this.box) this.box.shell.onKey(e);
+        else if (this.winStage === 'run') this.desktop?.onKey(e);
+        break;
       default:
         break;
     }
@@ -654,6 +881,9 @@ export class Win31Engine implements ShellHost {
         return 'BIOS SETUP';
       case 'halt':
         return 'Boot failure';
+      case 'windows':
+        if (this.box) return this.box.shell.program ? 'MS-DOS program' : 'MS-DOS Prompt';
+        return this.winStage === 'run' ? 'Windows 3.1' : this.winStage === 'exit' ? 'MS-DOS 6.22 prompt' : 'Loading Windows';
       default:
         return this.shell.program ? 'MS-DOS program' : 'MS-DOS 6.22 prompt';
     }

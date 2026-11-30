@@ -243,16 +243,22 @@ export class Shell {
       this.screen.cursorVisible = false;
       w.program.draw(this.screen);
       w.program.dirty = false;
-    } else if (w.kind === 'windows') {
-      this.resumeArg = '';
     }
   }
 
-  private resumeArg = '';
-
   /** Called when the Windows session ends: the WIN command returns to the prompt. */
   public resume(): void {
-    if (this.wait?.kind === 'windows') this.advance(this.resumeArg);
+    if (this.wait?.kind === 'windows') this.advance('');
+  }
+
+  /** A prompt opened from Windows: runs one command and ends, or stays until EXIT. */
+  public *session(command: string | null): Proc {
+    if (command) {
+      yield* this.execLine(command);
+      this.exiting = true;
+      return;
+    }
+    yield* this.interactive();
   }
 
   public tick(dt: number): void {
