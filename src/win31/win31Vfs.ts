@@ -452,7 +452,6 @@ function seedWindows(): FatDir {
     wbin('SETUP.EXE', 422080),
     wbin('SETUP.INF', 59167),
     wbin('CANYON.MID', 33883),
-    ...['MPLAYER', 'SOUNDREC', 'RECORDER', 'PACKAGER', 'PIFEDIT', 'SETUP'].map((n, i) => wbin(`${n}.HLP`, 12000 + ((i * 6007) % 40000))),
     mkFile('BACKROOM.TRM', encodeTrm({ ...defaultSettings(), phone: '555-0199', baud: 2400, port: 'COM2' }), { size: 2192 }),
     mkFile('README.WRI', encodeWri(markupDoc(README_TEXT)), { size: wriBytes(markupDoc(README_TEXT)), ...WIN_DATE }),
     wbin('DING.WAV', 11598),
