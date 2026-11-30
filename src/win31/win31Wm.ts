@@ -340,8 +340,10 @@ export class FrameHost {
         const w = tw(ln, 'sans');
         const x = r.x + 16 - Math.floor(w / 2);
         const y = r.y + 35 + i * 13;
+        // on the desktop the title sits on a patch of plain desktop colour so it reads over wallpaper
         if (active) g.fill(x - 2, y, w + 4, 13, s.activeTitle);
-        g.text(x, y, ln, active ? s.activeText : C.black, 'sans');
+        else if (!this.mdi) g.fill(x - 2, y, w + 4, 13, s.desktop);
+        g.text(x, y, ln, active ? s.activeText : this.mdi ? s.windowText : C.black, 'sans');
       });
   }
 

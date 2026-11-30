@@ -625,12 +625,12 @@ function intlDialog(ui: Desktop): void {
   const langs = [...new Set(COUNTRIES.map((c) => c[1]))];
   const sample = (): string => {
     const c = COUNTRIES[d.selected('country')] ?? COUNTRIES[0];
-    return `${c[3]}\n\n${c[4]}\n\n${c[5]}\n\n${c[6]}`;
+    return `${c[3]}\n${c[4]}\n${c[5]}\n${c[6]}`;
   };
   const d = new Dialog(ui, {
     title: 'International',
     w: 420,
-    h: 280,
+    h: 266,
     focus: 'country',
     ctls: [
       L(10, 15, '&Country:'),
@@ -643,9 +643,9 @@ function intlDialog(ui: Desktop): void {
       CB('measure', 130, 102, 190, ['Metric', 'English'], ui.profile(WIN, 'intl', 'iMeasure', '1') === '1' ? 1 : 0),
       L(10, 135, 'List &Separator:'),
       E('list', 130, 132, 30, ui.profile(WIN, 'intl', 'sList', ','), 1),
-      GR(10, 160, 310, 112, 'Formats'),
-      L(22, 180, 'Date:\n\nTime:\n\nCurrency:\n\nNumber:', true),
-      { t: 'label', id: 'sample', x: 110, y: 180, text: '', plain: true },
+      GR(10, 160, 310, 96, 'Formats'),
+      L(22, 182, 'Date:\nTime:\nCurrency:\nNumber:', true),
+      { t: 'label', id: 'sample', x: 110, y: 182, text: '', plain: true },
       ...okCancel(334),
     ],
     onCmd: (id) => {
@@ -959,8 +959,8 @@ function enhancedDialog(ui: Desktop): void {
   const coms = ['Com1', 'Com2', 'Com3', 'Com4'];
   const d = new Dialog(ui, {
     title: '386 Enhanced',
-    w: 430,
-    h: 232,
+    w: 456,
+    h: 250,
     ctls: [
       GR(10, 4, 300, 108, '&Device Contention'),
       { t: 'list', id: 'com', x: 22, y: 26, w: 80, h: 74, items: coms, sel: 0, top: 0 },
@@ -968,16 +968,17 @@ function enhancedDialog(ui: Desktop): void {
       RD('never', 'warn', 120, 52, '&Never Warn', g('Com1AutoAssign', '2') === '0'),
       RD('idle', 'warn', 120, 76, '&Idle (in sec.)', !['-1', '0'].includes(g('Com1AutoAssign', '2'))),
       E('idlesec', 240, 73, 40, ['-1', '0'].includes(g('Com1AutoAssign', '2')) ? '2' : g('Com1AutoAssign', '2'), 3),
-      GR(10, 116, 300, 84, '&Scheduling'),
+      GR(10, 116, 300, 100, '&Scheduling'),
       L(22, 139, 'Windows in &Foreground:'),
       E('fore', 200, 136, 50, g('WinTimeSlice', '100,50').split(',')[0], 5),
-      L(22, 167, 'Windows in &Background:'),
-      E('back', 200, 164, 50, g('WinTimeSlice', '100,50').split(',')[1] ?? '50', 5),
-      CK('excl', 22, 182, '&Exclusive in Foreground', g('WinExclusive', '0') === '1'),
-      L(10, 209, '&Minimum Timeslice (in msec):'),
-      E('slice', 210, 206, 50, g('MinTimeSlice', '20'), 4),
-      ...okCancel(324),
-      B('vm', 324, 76, 96, '&Virtual Memory...'),
+      L(22, 165, 'Windows in &Background:'),
+      E('back', 200, 162, 50, g('WinTimeSlice', '100,50').split(',')[1] ?? '50', 5),
+      CK('excl', 22, 192, '&Exclusive in Foreground', g('WinExclusive', '0') === '1'),
+      L(10, 226, '&Minimum Timeslice (in msec):'),
+      E('slice', 220, 223, 50, g('MinTimeSlice', '20'), 4),
+      B('ok', 324, 10, 122, 'OK', { def: true }),
+      B('cancel', 324, 40, 122, 'Cancel', { cancel: true }),
+      B('vm', 324, 76, 122, '&Virtual Memory...'),
     ],
     onCmd: (id) => {
       if (id === 'cancel') d.close();
