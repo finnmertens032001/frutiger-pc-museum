@@ -308,6 +308,120 @@ const DEFS: Record<string, (i: Ico) => void> = {
     i.window(8, 9, 18, 14);
     i.window(13, 15, 17, 13);
   },
+  cp_color: (i) => {
+    i.box(3, 5, 26, 20, C.white, false);
+    i.rect(4, 6, 24, 4, C.navy);
+    const cols = [C.red, C.yellow, C.lime, C.cyan, C.blue, C.magenta];
+    cols.forEach((c, k) => i.rect(6 + (k % 3) * 7, 12 + Math.floor(k / 3) * 6, 6, 5, c));
+    i.line(30, 14, 22, 28, C.black);
+    i.line(29, 14, 21, 28, C.olive);
+    i.rect(19, 27, 3, 3, C.red);
+  },
+  cp_fonts: (i) => {
+    i.line(4, 27, 11, 5, C.black);
+    i.line(5, 27, 12, 5, C.black);
+    i.line(12, 5, 19, 27, C.black);
+    i.line(13, 5, 20, 27, C.black);
+    i.rect(8, 19, 9, 2, C.black);
+    i.line(20, 27, 24, 14, C.navy);
+    i.line(24, 14, 28, 27, C.navy);
+    i.rect(22, 22, 5, 1, C.navy);
+  },
+  cp_ports: (i) => {
+    i.box(3, 9, 26, 12, C.silver);
+    i.rect(6, 12, 20, 6, C.black);
+    for (let k = 0; k < 5; k++) i.rect(8 + k * 4, 13, 2, 1, C.yellow);
+    for (let k = 0; k < 4; k++) i.rect(10 + k * 4, 16, 2, 1, C.yellow);
+    i.rect(14, 21, 4, 8, C.gray);
+    i.rect(14, 21, 1, 8, C.black);
+    i.rect(17, 21, 1, 8, C.black);
+  },
+  cp_mouse: (i) => {
+    i.box(9, 9, 14, 20, C.silver);
+    i.rect(10, 15, 12, 1, C.black);
+    i.rect(15, 10, 1, 5, C.black);
+    i.line(16, 9, 16, 5, C.black);
+    i.line(16, 5, 22, 2, C.black);
+  },
+  cp_desktop: (i) => {
+    i.box(2, 4, 28, 20, C.silver);
+    i.rect(5, 7, 22, 14, C.teal);
+    i.box(8, 9, 10, 8, C.white, false);
+    i.rect(9, 10, 8, 2, C.navy);
+    i.box(15, 13, 10, 7, C.white, false);
+    i.rect(16, 14, 8, 2, C.navy);
+    i.rect(12, 24, 8, 2, C.black);
+    i.rect(8, 26, 16, 2, C.gray);
+  },
+  cp_keyboard: (i) => {
+    i.box(2, 10, 28, 13, C.silver);
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 8; c++) i.rect(4 + c * 3 + (r % 2), 12 + r * 3, 2, 2, C.black);
+    i.rect(9, 21, 14, 1, C.black);
+  },
+  cp_printers: (i) => {
+    i.page(9, 2, 13, 11);
+    i.lines(11, 6, 8, 2);
+    i.box(3, 12, 26, 11, C.silver);
+    i.rect(6, 15, 3, 1, C.red);
+    i.box(7, 20, 18, 8, C.white, false);
+    i.lines(9, 23, 13, 2);
+  },
+  cp_intl: (i) => {
+    i.disc(16, 16, 13, C.blue);
+    i.rect(8, 9, 6, 5, C.green);
+    i.rect(12, 13, 5, 8, C.green);
+    i.rect(19, 8, 6, 4, C.green);
+    i.rect(21, 15, 5, 6, C.green);
+    i.rect(14, 23, 4, 3, C.green);
+  },
+  cp_datetime: (i) => {
+    i.box(3, 5, 18, 20, C.white, false);
+    i.rect(4, 6, 16, 5, C.red);
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) i.rect(6 + c * 4, 13 + r * 4, 2, 2, C.black);
+    i.disc(22, 21, 8, C.white);
+    i.line(22, 21, 22, 15, C.black);
+    i.line(22, 21, 26, 23, C.black);
+  },
+  cp_386: (i) => {
+    i.box(6, 6, 20, 20, C.gray);
+    i.rect(10, 10, 12, 12, C.black);
+    i.rect(12, 13, 8, 1, C.white);
+    i.rect(12, 16, 6, 1, C.white);
+    i.rect(12, 19, 8, 1, C.white);
+    for (let k = 0; k < 5; k++) {
+      i.rect(8 + k * 4, 2, 2, 4, C.black);
+      i.rect(8 + k * 4, 26, 2, 4, C.black);
+      i.rect(2, 8 + k * 4, 4, 2, C.black);
+      i.rect(26, 8 + k * 4, 4, 2, C.black);
+    }
+  },
+  cp_drivers: (i) => {
+    i.box(2, 8, 28, 14, C.green);
+    i.rect(5, 11, 6, 5, C.black);
+    i.rect(13, 11, 4, 3, C.black);
+    i.rect(19, 12, 8, 6, C.black);
+    i.rect(6, 22, 20, 4, C.yellow);
+    for (let k = 0; k < 9; k++) i.rect(7 + k * 2, 22, 1, 4, C.black);
+  },
+  cp_sound: (i) => {
+    i.rect(4, 12, 6, 8, C.black);
+    i.rect(5, 13, 4, 6, C.silver);
+    i.line(10, 12, 17, 5, C.black);
+    i.line(10, 19, 17, 26, C.black);
+    i.rect(17, 5, 1, 22, C.black);
+    for (let y = 6; y < 26; y++) i.rect(11 + Math.max(0, 6 - Math.abs(y - 15.5) * 0.9), y, Math.max(0, 17 - (11 + Math.max(0, 6 - Math.abs(y - 15.5) * 0.9))), 1, C.gray);
+    i.line(21, 11, 23, 16, C.black);
+    i.line(23, 16, 21, 21, C.black);
+    i.line(25, 8, 28, 16, C.black);
+    i.line(28, 16, 25, 24, C.black);
+  },
+  cp_midi: (i) => {
+    i.box(2, 9, 28, 16, C.white, false);
+    for (let k = 1; k < 7; k++) i.rect(2 + k * 4, 10, 1, 14, C.black);
+    for (const k of [1, 2, 4, 5, 6]) i.rect(k * 4, 10, 3, 8, C.black);
+    i.disc(24, 6, 3, C.black, C.black);
+    i.rect(26, 0, 1, 6, C.black);
+  },
   mb_stop: (i) => {
     i.disc(16, 16, 14, C.red);
     i.rect(8, 13, 16, 6, C.white);
@@ -363,5 +477,5 @@ export function getIcon(id: string): Uint8Array {
 }
 
 /** Icons offered by Change Icon and shown in the Icon Gallery (message-box symbols excluded). */
-export const ICON_LIBRARY = Object.keys(DEFS).filter((k) => !k.startsWith('mb_'));
+export const ICON_LIBRARY = Object.keys(DEFS).filter((k) => !k.startsWith('mb_') && !k.startsWith('cp_'));
 export const ALL_ICONS = Object.keys(DEFS);

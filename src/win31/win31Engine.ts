@@ -123,6 +123,7 @@ export class Win31Engine implements ShellHost, WinSys {
   public box: { shell: Shell; screen: TextScreen } | null = null;
   public winStage: 'load' | 'splash' | 'run' | 'exit' = 'load';
   private winT = 0;
+  private restartWindows = false;
   private seekT = 0;
 
   public c: FatVolume;
@@ -288,6 +289,8 @@ export class Win31Engine implements ShellHost, WinSys {
   }
 
   public sound(kind: Win31Sound): void {
+    // without the Sound Blaster, Windows sounds come out of the PC speaker as a plain beep
+    if (this.settings.sound !== 'sb16' && ['ding', 'chord', 'chimes', 'tada'].includes(kind)) kind = 'beep';
     if (kind === 'hdd_seek') this.hddLed = 0.18;
     if (kind === 'fdd_seek') this.fddLed = 0.4;
     this.onSound?.(kind);
@@ -475,6 +478,7 @@ export class Win31Engine implements ShellHost, WinSys {
           this.dirty = true;
         }
         if (d.exitRequested) {
+          this.restartWindows = d.restartRequested;
           this.endWindows();
           this.blackout = 0.45;
           this.winStage = 'exit';
@@ -486,6 +490,12 @@ export class Win31Engine implements ShellHost, WinSys {
       }
       case 'exit':
         if (this.winT > 0.5) {
+          if (this.restartWindows) {
+            this.restartWindows = false;
+            this.winStage = 'load';
+            this.winT = 0;
+            break;
+          }
           this.bootPhase = 'dos';
           this.screen.cursorVisible = true;
           this.shell.resume();

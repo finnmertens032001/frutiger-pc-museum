@@ -180,6 +180,8 @@ const FONT_CSS: Record<FontId, { css: string; base: number; cut: number }> = {
   sys: { css: 'bold 13px "Liberation Sans", Arial, Helvetica, sans-serif', base: 12, cut: 105 },
   sans: { css: '11px "Liberation Sans", Arial, Helvetica, sans-serif', base: 10, cut: 80 },
   title: { css: 'bold 34px "Liberation Sans", Arial, Helvetica, sans-serif', base: 29, cut: 120 },
+  serif: { css: '16px "Liberation Serif", "Times New Roman", Times, serif', base: 14, cut: 90 },
+  mono: { css: '13px "Liberation Mono", "Courier New", Courier, monospace', base: 11, cut: 90 },
 };
 
 let measureCtx: CanvasRenderingContext2D | null = null;

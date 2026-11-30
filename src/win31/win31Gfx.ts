@@ -12,8 +12,8 @@ export const C = {
 } as const;
 
 /** 'sys' is the bold System font of titles, menus and dialogs; 'sans' is the small face of icon labels; 'title' is display lettering. */
-export type FontId = 'sys' | 'sans' | 'title';
-export const FONT_H: Record<FontId, number> = { sys: 16, sans: 13, title: 36 };
+export type FontId = 'sys' | 'sans' | 'title' | 'serif' | 'mono';
+export const FONT_H: Record<FontId, number> = { sys: 16, sans: 13, title: 36, serif: 18, mono: 15 };
 
 export interface Rect {
   x: number;
@@ -83,7 +83,7 @@ export interface Gfx {
   line(x1: number, y1: number, x2: number, y2: number, c: number): void;
 }
 
-let measurer: (s: string, font: FontId) => number = (s, font) => s.length * (font === 'sys' ? 8 : font === 'sans' ? 6 : 20);
+let measurer: (s: string, font: FontId) => number = (s, font) => s.length * (font === 'sys' ? 8 : font === 'sans' ? 6 : font === 'title' ? 20 : 8);
 
 /** The renderer installs the real glyph widths; tests run on the fixed-width fallback. */
 export function setTextMeasurer(fn: (s: string, font: FontId) => number): void {

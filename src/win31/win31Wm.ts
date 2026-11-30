@@ -1,4 +1,4 @@
-import { msgBox } from './win31Dialog';
+import { Dialog, msgBox } from './win31Dialog';
 import { ampKey, bevel, C, CursorId, DEFAULT_SCHEME, drawLabel, Gfx, inRect, Rect, Scheme, stripAmp, theme, tw, wrapText } from './win31Gfx';
 import { iniGet, iniSet } from './win31Ini';
 import { createSaver, Look, Saver } from './win31Look';
@@ -324,6 +324,10 @@ export class FrameHost {
     }
     for (const f of this.frames) if (f.state === 'min') this.drawIcon(g, f, hostActive && f === this.active);
     for (const f of this.frames) if (f.state !== 'min') this.drawFrame(g, f, hostActive && f === this.active);
+  }
+
+  public drawOne(g: Gfx, f: Frame): void {
+    this.drawFrame(g, f, true);
   }
 
   private drawIcon(g: Gfx, f: Frame, active: boolean): void {
@@ -708,6 +712,10 @@ export class Desktop {
   public capture: Capture | null = null;
   public menu: MenuState | null = null;
   public exitRequested = false;
+  /** Exit Windows and start it again (after a change that needs a restart). */
+  public restartRequested = false;
+  /** The screen-saver password box: nothing else is shown or reachable until it is answered. */
+  public lock: Frame | null = null;
   public time = 0;
   public shellFrame: Frame | null = null;
   /** Program Manager registers this so Ctrl+Alt+letter shortcut keys start programs. */
@@ -734,7 +742,16 @@ export class Desktop {
   }
 
   public beep(): void {
-    this.sys.sound('beep');
+    this.playEvent('SystemDefault');
+  }
+
+  /** Plays the sound WIN.INI assigns to a system event (ding.wav, chord.wav...). */
+  public playEvent(event: string): void {
+    const file = this.profile('WIN.INI', 'Sounds', event, '').split(',')[0].trim().toLowerCase();
+    const enabled = this.profile('WIN.INI', 'windows', 'Beep', 'yes').toLowerCase() !== 'no';
+    const kind = ({ 'ding.wav': 'ding', 'chord.wav': 'chord', 'chimes.wav': 'chimes', 'tada.wav': 'tada' } as const)[file];
+    if (kind && enabled && this.fileExists(`${WINDIR}\\${file.toUpperCase()}`.replace('\\\\', '\\'))) this.sys.sound(kind);
+    else if (event === 'SystemDefault' && enabled) this.sys.sound('beep');
   }
 
   /** Loads the shell named in SYSTEM.INI, then whatever WIN.INI lists under load= and run=. */
@@ -747,6 +764,7 @@ export class Desktop {
         return;
       }
       this.shellFrame = this.host.active;
+      this.playEvent('SystemStart');
       for (const c of this.profile('WIN.INI', 'windows', 'load', '').split(/[ ,]+/).filter(Boolean)) this.exec(c, { quiet: true, min: true });
       for (const c of this.profile('WIN.INI', 'windows', 'run', '').split(/[ ,]+/).filter(Boolean)) this.exec(c, { quiet: true });
     });
@@ -808,6 +826,34 @@ export class Desktop {
     if (this.saver.age < 0.3) return true;
     this.saver = null;
     this.dirty = true;
+    const pw = this.profile('CONTROL.INI', 'ScreenSaver', 'Password', '');
+    if (pw && !this.lock) {
+      const d = new Dialog(this, {
+        title: 'Screen Saver',
+        w: 300,
+        h: 96,
+        owner: null,
+        focus: 'pw',
+        ctls: [
+          { t: 'label', x: 14, y: 12, text: 'The screen saver is password protected.', plain: true },
+          { t: 'label', x: 14, y: 39, text: '&Password:' },
+          { t: 'edit', id: 'pw', x: 90, y: 36, w: 120, value: '', mask: true, max: 20 },
+          { t: 'button', id: 'ok', x: 222, y: 34, w: 64, h: 24, text: 'OK', def: true },
+          { t: 'button', id: 'cancel', x: 222, y: 64, w: 64, h: 24, text: 'Cancel', cancel: true },
+        ],
+        onCmd: (id) => {
+          if (id === 'ok' && d.text('pw') !== pw) {
+            this.sys.sound('beep');
+            d.ctl('pw').value = '';
+            return;
+          }
+          d.close();
+          this.lock = null;
+          if (id === 'cancel') this.startSaver();
+        },
+      });
+      this.lock = d.frame;
+    }
     return true;
   }
 
@@ -816,7 +862,9 @@ export class Desktop {
   }
 
   /** Ends the session and returns to MS-DOS. */
-  public exitWindows(): void {
+  public exitWindows(restart = false): void {
+    if (!restart) this.playEvent('SystemExit');
+    this.restartRequested = restart;
     this.exitRequested = true;
   }
 
@@ -836,7 +884,9 @@ export class Desktop {
 
   public freeMemKb(): number {
     const n = this.tasks().length;
-    return Math.max(0, 19904 - n * 388 - (this.host.frames.length - n) * 16);
+    // 8 MB of RAM plus the swap file, less what Windows itself uses
+    const swap = Number(this.profile('SYSTEM.INI', '386Enh', 'PermSwapSizeK', '0')) || 0;
+    return Math.max(0, 8192 + swap - 4672 - n * 388 - (this.host.frames.length - n) * 16);
   }
 
   public freeResources(): number {
@@ -969,6 +1019,11 @@ export class Desktop {
   public draw(g: Gfx): void {
     if (this.saver) {
       this.saver.draw(g);
+      return;
+    }
+    if (this.lock) {
+      g.fill(0, 0, SCREEN_W, SCREEN_H, C.black);
+      this.host.drawOne(g, this.lock);
       return;
     }
     this.look.drawBackground(g, this.scheme);
@@ -1312,6 +1367,7 @@ export class Desktop {
     this.dirty = true;
     if (this.wake()) return;
     if (this.busy > 0) return;
+    if (this.lock && !inRect(this.lock.rect(), x, y)) return;
     if (this.kb) {
       this.endKeyboardDrag(true);
       return;
@@ -1367,6 +1423,10 @@ export class Desktop {
     if (MODIFIER_KEYS.has(e.key)) return;
     if (this.wake()) return;
     if (this.busy > 0) return;
+    if (this.lock) {
+      this.lock.content.onKey?.(e);
+      return;
+    }
     if (this.kb) {
       this.keyboardDragKey(e);
       return;

@@ -672,7 +672,7 @@ export function msgBox(ui: Desktop, title: string, text: string, icon: BoxIcon, 
   buttons.forEach((b, i) =>
     ctls.push({ t: 'button', id: b, x: bx + i * (bw + 10), y: by, w: bw, h: 24, text: b === 'Yes' ? '&Yes' : b === 'No' ? '&No' : b, def: i === 0, cancel: b === 'Cancel' || (b === 'No' && !buttons.includes('Cancel')) })
   );
-  if (icon === 'stop' || icon === 'excl') ui.beep();
+  if (icon) ui.playEvent({ stop: 'SystemHand', excl: 'SystemExclamation', quest: 'SystemQuestion', info: 'SystemAsterisk' }[icon]);
   return new Dialog(ui, {
     title,
     w,
