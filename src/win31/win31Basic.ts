@@ -12,7 +12,7 @@ export class BasError extends Error {
   }
 }
 
-export type BasWait = { kind: 'line' } | { kind: 'key' } | { kind: 'sleep'; sec: number } | { kind: 'yield' };
+export type BasWait = { kind: 'line' } | { kind: 'key' } | { kind: 'sleep'; sec: number } | { kind: 'yield' } | { kind: 'break' };
 
 export interface BasIo {
   screen: TextScreen;
@@ -129,6 +129,12 @@ export class Basic {
   /** The source line being run. */
   public line = 0;
   public ended = false;
+  /** Asked before each new source line (second argument: it is the first one); true pauses the program there. */
+  public breakAt: ((line: number, first: boolean) => boolean) | null = null;
+  /** The line the program will run next. */
+  public get nextLine(): number {
+    return this.stmts[this.pc]?.line ?? -1;
+  }
 
   constructor(
     source: string,
@@ -612,7 +618,11 @@ export class Basic {
   public *run(): Generator<BasWait, void, void> {
     let n = 0;
     while (this.pc < this.stmts.length) {
-      const st = this.stmts[this.pc++];
+      const st = this.stmts[this.pc];
+      if (st.line !== this.line || n === 0) {
+        if (this.breakAt?.(st.line, n === 0)) yield { kind: 'break' };
+      }
+      this.pc++;
       this.line = st.line;
       yield* this.exec(st.toks);
       if (this.ended) break;

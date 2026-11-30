@@ -132,7 +132,6 @@ export class Gorillas {
       shape(p, 'ellipse', x + 4 + i, y + 19, x + 13 + i, y + 29, 1, c, null);
       shape(p, 'ellipse', x + 16 - i, y + 19, x + 25 - i, y + 29, 1, c, null);
     }
-    shape(p, 'box', x + 10, y + 24, x + 19, y + 29, 1, solid(p === this.frame ? -1 : SKY), null);
     const arm = (left: boolean, up: boolean) => {
       for (let i = 0; i < 5; i++) {
         const ax = left ? x + i : x + 25 - i;
