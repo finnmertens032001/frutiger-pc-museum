@@ -10,5 +10,6 @@
   - Left for later: File Manager Print and Font (need Print Manager and Write, stage 4); icon spacing, sizing grid and border width are saved but not yet applied to the screen; International formats are saved but not yet used by other programs
 - [x] Stage 4: accessories and games: Notepad, Calculator, Clock, Clipboard Viewer, Minesweeper, Write, Paintbrush, Terminal with the BBS, Cardfile, Calendar, Recorder, Character Map, Object Packager, Media Player, Sound Recorder, Print Manager, PIF Editor, Windows Setup, Read Me, Help viewer and Tutorial, Solitaire
   - Left for later: Help files for Media Player, Sound Recorder, Recorder, Object Packager, PIF Editor and Setup; packages paste into Write only
-- [ ] Stage 5: QBasic (Gorillas, Nibbles, interpreter), SysEdit, INI files, system quirks (GPF, Ctrl+Alt+Del, memory/resources, turbo slowdown)
+- [x] Stage 5: QBasic (editor, interpreter, Immediate window, stepping and breakpoints, GORILLA.BAS and NIBBLES.BAS), EDIT's Edit and Options menus, MSD, MSAV, MS-DOS Shell, CONFIG.SYS startup menu, SysEdit, Registration Editor and REG.DAT, Dr. Watson, General Protection Fault and application error dialogs, the Ctrl+Alt+Del screen, out-of-memory, random failures, service menu on the hardware panel, turbo slowdown
+  - Left for later: MS-DOS Prompt in a window with Alt+Enter; F8 step-by-step startup; the two games run as built-in programs when their .BAS file starts with its title line
 - [ ] Stage 6: sounds (ding, chord, chimes, tada, modem, MIDI tunes) and polish
