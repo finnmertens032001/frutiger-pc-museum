@@ -1,4 +1,7 @@
 import { Calculator } from './win31Calc';
+import { Calendar } from './win31Calendar';
+import { Cardfile } from './win31Cardfile';
+import { openCharmap } from './win31Charmap';
 import { ControlPanel } from './win31Control';
 import { aboutBox, Dialog, msgBox } from './win31Dialog';
 import { C, drawVScroll, FONT_H, Gfx, Rect, SCROLL_W, tw, vScrollHit } from './win31Gfx';
@@ -6,9 +9,12 @@ import { FileMan } from './win31Fileman';
 import { ALL_ICONS } from './win31Icons';
 import { Minesweeper } from './win31Mine';
 import { Notepad } from './win31Notepad';
+import { Paintbrush } from './win31Paint';
+import { PrintManager } from './win31Print';
 import { Progman } from './win31Progman';
 import type { KeyLike } from './win31Types';
 import { AppDef, Content, Desktop, Frame, Menu, MouseEv } from './win31Wm';
+import { Write } from './win31Write';
 
 // ---------------------------------------------------------------- Task List
 
@@ -264,6 +270,18 @@ export const WIN_APPS: Record<string, AppDef> = {
   'CALC.EXE': { icon: 'calc', create: (ui) => new Calculator(ui).frame },
   'WINMINE.EXE': { icon: 'mine', create: (ui) => new Minesweeper(ui).frame },
   'CLIPBRD.EXE': { icon: 'clipbrd', create: (ui) => new ClipboardViewer(ui).frame },
+  'WRITE.EXE': { icon: 'write', create: (ui, args) => new Write(ui, args).frame },
+  'PBRUSH.EXE': { icon: 'pbrush', create: (ui, args) => new Paintbrush(ui, args).frame },
+  'CARDFILE.EXE': { icon: 'cardfile', create: (ui, args) => new Cardfile(ui, args).frame },
+  'CALENDAR.EXE': { icon: 'calendar', create: (ui, args) => new Calendar(ui, args).frame },
+  'PRINTMAN.EXE': { icon: 'printman', create: (ui) => new PrintManager(ui).frame },
+  'CHARMAP.EXE': {
+    icon: 'charmap',
+    create: (ui) => {
+      openCharmap(ui);
+      return null;
+    },
+  },
   'CLOCK.EXE': { icon: 'clock', create: (ui) => new Clock(ui).frame },
   'ICONGAL.EXE': { icon: 'pbrush', create: (ui) => new IconGallery(ui).frame },
 };

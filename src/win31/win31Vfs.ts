@@ -1,4 +1,6 @@
+import { README_TEXT } from './win31Readme';
 import { FatDir, FatFile, FatVolume, Win31FloppyId } from './win31Types';
+import { encodeWri, markupDoc, wriBytes } from './win31WriteDoc';
 
 const NAME_OK = /^[A-Z0-9!#$%&'()\-@^_`{}~]+$/;
 
@@ -419,6 +421,14 @@ function seedWindows(): FatDir {
     wbin('CALC.EXE', 43072),
     wbin('WINMINE.EXE', 27776),
     wbin('CLIPBRD.EXE', 18512),
+    wbin('WRITE.EXE', 244976),
+    wbin('PBRUSH.EXE', 183376),
+    wbin('PBRUSH.DLL', 6766),
+    wbin('CARDFILE.EXE', 93184),
+    wbin('CALENDAR.EXE', 59824),
+    wbin('CHARMAP.EXE', 22016),
+    wbin('PRINTMAN.EXE', 43248),
+    mkFile('README.WRI', encodeWri(markupDoc(README_TEXT)), { size: wriBytes(markupDoc(README_TEXT)), ...WIN_DATE }),
     wbin('DING.WAV', 11598),
     wbin('CHORD.WAV', 24982),
     wbin('CHIMES.WAV', 15920),

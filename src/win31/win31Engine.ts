@@ -2,6 +2,7 @@ import { BiosSetup, CMOS_DEFAULTS, drawPost, drawSysConfig, POST_END } from './w
 import { EditProgram } from './win31Edit';
 import { DefragProgram, FdiskProgram, ScanDiskProgram } from './win31Programs';
 import { WIN_APPS } from './win31Apps';
+import { tickSpooler } from './win31Print';
 import { TextScreen } from './win31Screen';
 import { fmtDate, fmtTime, Proc, Shell } from './win31Shell';
 import {
@@ -30,7 +31,7 @@ export const WIN31_TEXT_W = 720 + WIN31_BORDER_X * 2;
 export const WIN31_TEXT_H = 400 + WIN31_BORDER_Y * 2;
 /** Windows runs in 640x480 graphics; the canvas adds the overscan border around it. */
 export const WIN31_GFX_BORDER = 16;
-const SAVE_VERSION = 4;
+const SAVE_VERSION = 5;
 
 const BARE_CONFIG: BootConfig = {
   bootDrive: 'C',
@@ -402,6 +403,8 @@ export class Win31Engine implements ShellHost, WinSys {
 
   private enterDesktop(): void {
     this.desktop = new Desktop(this, WIN_APPS);
+    const ui = this.desktop;
+    ui.backgroundTick = (dt) => tickSpooler(ui, dt);
     this.desktop.start();
     this.gfx = 'desktop';
     this.winStage = 'run';
