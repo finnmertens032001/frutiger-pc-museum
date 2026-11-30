@@ -14,15 +14,15 @@ function taskList(ui: Desktop): null {
     return null;
   }
   const tasks = ui.tasks();
-  const btn = (id: string, text: string, col: number, row: number, extra: object = {}) => ({ t: 'button' as const, id, text, x: 10 + col * 98, y: 122 + row * 30, w: 90, h: 24, ...extra });
+  const btn = (id: string, text: string, col: number, row: number, extra: object = {}) => ({ t: 'button' as const, id, text, x: 10 + col * 104, y: 122 + row * 30, w: 98, h: 24, ...extra });
   const d = new Dialog(ui, {
     title: 'Task List',
-    w: 304,
+    w: 326,
     h: 186,
     owner: null,
     focus: 'list',
     ctls: [
-      { t: 'list', id: 'list', x: 10, y: 10, w: 284, h: 100, items: tasks.map((f) => f.title), sel: 0, top: 0 },
+      { t: 'list', id: 'list', x: 10, y: 10, w: 306, h: 100, items: tasks.map((f) => f.title), sel: 0, top: 0 },
       btn('switch', '&Switch To', 0, 0, { def: true }),
       btn('end', '&End Task', 1, 0),
       btn('cancel', 'Cancel', 2, 0, { cancel: true }),

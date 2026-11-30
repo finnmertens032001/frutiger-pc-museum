@@ -696,7 +696,7 @@ export class Progman implements Content {
     let icon = it?.icon ?? '';
     const d = new Dialog(this.ui, {
       title: 'Program Item Properties',
-      w: 430,
+      w: 446,
       h: 150,
       ctls: [
         { t: 'label', x: 10, y: 15, text: '&Description:' },
@@ -709,7 +709,8 @@ export class Progman implements Content {
         { t: 'edit', id: 'hot', x: 136, y: 96, w: 186, value: it?.hot ? `Ctrl + Alt + ${it.hot}` : 'None', hot: true },
         { t: 'icon', id: 'pic', x: 30, y: 114, icon: icon || 'app' },
         { t: 'check', id: 'min', x: 136, y: 126, text: '&Run Minimized', on: it?.min ?? false },
-        ...this.okCancel(336, [{ t: 'button', id: 'icon', x: 336, y: 76, w: 84, h: 24, text: 'Change &Icon...' }]),
+        ...this.okCancel(336).map((c) => ({ ...c, w: 100 })),
+        { t: 'button', id: 'icon', x: 336, y: 76, w: 100, h: 24, text: 'Change &Icon...' },
       ],
       onCmd: (id) => {
         if (id === 'cancel') d.close();

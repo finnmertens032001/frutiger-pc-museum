@@ -600,15 +600,15 @@ export function msgBox(ui: Desktop, title: string, text: string, icon: BoxIcon, 
 export function aboutBox(ui: Desktop, name: string, icon: string): Dialog {
   return new Dialog(ui, {
     title: `About ${name}`,
-    w: 370,
+    w: 404,
     h: 196,
     focus: 'ok',
     ctls: [
       { t: 'icon', x: 16, y: 14, icon },
       { t: 'label', x: 64, y: 12, text: `Microsoft Windows ${name}\nVersion 3.1\nCopyright \u00a9 1985-1992 Microsoft Corp.` },
-      { t: 'button', id: 'ok', x: 290, y: 12, w: 68, h: 24, text: 'OK', def: true, cancel: true },
+      { t: 'button', id: 'ok', x: 328, y: 12, w: 64, h: 24, text: 'OK', def: true, cancel: true },
       { t: 'label', x: 64, y: 74, text: 'This product is licensed to:\nMuseum Visitor\nFrutiger PC Museum' },
-      { t: 'group', x: 64, y: 130, w: 294, h: 2 },
+      { t: 'group', x: 64, y: 130, w: 328, h: 2 },
       { t: 'label', x: 64, y: 138, text: '386 Enhanced Mode\nMemory:\nSystem Resources:' },
       { t: 'label', x: 200, y: 154, text: `${ui.freeMemKb().toLocaleString('en-US')} KB Free\n${ui.freeResources()}% Free` },
     ],

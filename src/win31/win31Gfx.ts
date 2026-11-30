@@ -230,7 +230,6 @@ function arrowGlyph(g: Gfx, x: number, y: number, up: boolean): void {
     const w = up ? 1 + i * 2 : 7 - i * 2;
     g.fill(x + 8 - (w + 1) / 2, y + 5 + i, w, 1, C.black);
   }
-  g.fill(x + 6, y + (up ? 9 : 3), 3, 2, C.black);
 }
 
 /** Where the scroll box sits for a bar of height h showing position pos of max. */
