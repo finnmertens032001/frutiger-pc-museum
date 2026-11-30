@@ -273,25 +273,25 @@ export class Recorder implements Content {
     const keyName = parts[parts.length - 1] ?? '';
     const d = new Dialog(this.ui, {
       title: existing ? 'Macro Properties' : 'Record Macro',
-      w: 400,
+      w: 450,
       h: 190,
       focus: 'name',
       ctls: [
         { t: 'label', x: 10, y: 8, text: 'Record Macro &Name:' },
-        { t: 'edit', id: 'name', x: 10, y: 26, w: 280, value: m.name, max: 39 },
+        { t: 'edit', id: 'name', x: 10, y: 26, w: 330, value: m.name, max: 39 },
         { t: 'group', x: 10, y: 54, w: 140, h: 126, text: 'Shortcut Key' },
         { t: 'combo', id: 'key', x: 20, y: 74, w: 100, items: KEYS.map((k) => k || '(none)'), sel: Math.max(0, KEYS.indexOf(keyName)) },
         { t: 'check', id: 'ctrl', x: 20, y: 104, text: '&Ctrl', on: existing ? parts.includes('Ctrl') : true },
         { t: 'check', id: 'shift', x: 20, y: 124, text: 'S&hift', on: parts.includes('Shift') },
         { t: 'check', id: 'alt', x: 20, y: 144, text: '&Alt', on: parts.includes('Alt') },
-        { t: 'group', x: 160, y: 54, w: 130, h: 126, text: 'Playback' },
+        { t: 'group', x: 160, y: 54, w: 180, h: 126, text: 'Playback' },
         { t: 'radio', id: 'fast', group: 's', x: 170, y: 74, text: '&Fast', on: m.fast },
         { t: 'radio', id: 'recorded', group: 's', x: 170, y: 94, text: 'Recorded S&peed', on: !m.fast },
         { t: 'check', id: 'loop', x: 170, y: 120, text: 'Continuous &Loop', on: m.loop },
         { t: 'label', x: 170, y: 144, text: 'Record &Mouse:' },
-        { t: 'combo', id: 'mouse', x: 170, y: 160, w: 112, items: ['Clicks + Drags', 'Ignore Mouse', 'Everything'], sel: ['clicks', 'ignore', 'everything'].indexOf(m.mouse) },
-        { t: 'button', id: 'ok', x: 304, y: 24, w: 86, h: 24, text: existing ? 'OK' : '&Start', def: true },
-        { t: 'button', id: 'cancel', x: 304, y: 54, w: 86, h: 24, text: 'Cancel', cancel: true },
+        { t: 'combo', id: 'mouse', x: 170, y: 160, w: 150, items: ['Clicks + Drags', 'Ignore Mouse', 'Everything'], sel: ['clicks', 'ignore', 'everything'].indexOf(m.mouse) },
+        { t: 'button', id: 'ok', x: 354, y: 24, w: 86, h: 24, text: existing ? 'OK' : '&Start', def: true },
+        { t: 'button', id: 'cancel', x: 354, y: 54, w: 86, h: 24, text: 'Cancel', cancel: true },
       ],
       onCmd: (id) => {
         if (id === 'cancel') d.close();

@@ -77,15 +77,15 @@ export class WinSetup implements Content {
   public askForDisk(n: number, then: () => void): void {
     const d = new Dialog(this.ui, {
       title: 'Windows Setup',
-      w: 380,
-      h: 110,
+      w: 460,
+      h: 126,
       focus: 'path',
       ctls: [
         { t: 'label', x: 14, y: 10, text: `Please insert the following disk:\nMicrosoft Windows 3.1 Disk #${n}`, plain: true },
         { t: 'label', x: 14, y: 54, text: 'If the files on this disk can be found at another\nlocation, type its drive or directory below.', plain: true },
-        { t: 'edit', id: 'path', x: 14, y: 84, w: 240, value: 'A:\\', max: 60, selAll: true },
-        { t: 'button', id: 'ok', x: 300, y: 10, w: 70, h: 24, text: 'OK', def: true },
-        { t: 'button', id: 'cancel', x: 300, y: 40, w: 70, h: 24, text: 'Cancel', cancel: true },
+        { t: 'edit', id: 'path', x: 14, y: 94, w: 300, value: 'A:\\', max: 60, selAll: true },
+        { t: 'button', id: 'ok', x: 380, y: 10, w: 70, h: 24, text: 'OK', def: true },
+        { t: 'button', id: 'cancel', x: 380, y: 40, w: 70, h: 24, text: 'Cancel', cancel: true },
       ],
       onCmd: (id) => {
         if (id === 'cancel') d.close();
