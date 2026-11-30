@@ -2,6 +2,7 @@ import { msgBox } from './win31Dialog';
 import { ampKey, bevel, C, CursorId, DEFAULT_SCHEME, drawLabel, Gfx, inRect, Rect, Scheme, stripAmp, theme, tw, wrapText } from './win31Gfx';
 import { iniGet, iniSet } from './win31Ini';
 import { createSaver, Look, Saver } from './win31Look';
+import { WinFs } from './win31Fs';
 import { fmtDate, fmtTime } from './win31Shell';
 import type { FatDir, FatVolume, KeyLike, VolumeStatus, Win31Sound } from './win31Types';
 import { getDir, textSize, to83 } from './win31Vfs';
@@ -695,6 +696,7 @@ export class Desktop {
   public mods = { shift: false, ctrl: false };
   /** Seconds since the last key or mouse input. */
   public idle = 0;
+  public fs: WinFs;
   public mx = SCREEN_W / 2;
   public my = SCREEN_H / 2;
   public cursor: CursorId = 'arrow';
@@ -718,6 +720,7 @@ export class Desktop {
     public apps: Record<string, AppDef>
   ) {
     this.host = new FrameHost(this);
+    this.fs = new WinFs(sys);
     Object.assign(theme, DEFAULT_SCHEME);
     this.look.load(this);
   }

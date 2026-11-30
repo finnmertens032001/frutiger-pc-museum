@@ -54,6 +54,8 @@ export interface DialogSpec {
   /** The window this dialog blocks; defaults to the active one. Null makes it modeless. */
   owner?: Frame | null;
   focus?: string;
+  /** Called every frame while the dialog is open (progress boxes). */
+  onTick?: (dt: number, d: Dialog) => void;
 }
 
 const ROW = 16;
@@ -188,6 +190,7 @@ export class Dialog implements Content {
   }
 
   public tick(dt: number): void {
+    this.spec.onTick?.(dt, this);
     if (this.cur?.t !== 'edit') return;
     this.blink += dt;
     if (this.blink >= 0.5) {
