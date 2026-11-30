@@ -145,7 +145,12 @@ class DirWin implements Content {
 
   /** Called after files change on disk: drops selections that no longer exist. */
   public refresh(): void {
+    const keep = [...this.sel];
+    const cur = this.cur;
     this.go(this.path);
+    const names = new Set(this.entries().map((e) => e.name));
+    for (const n of keep) if (names.has(n)) this.sel.add(n);
+    this.cur = cur;
   }
 
   // ---------------------------------------------------------------- data

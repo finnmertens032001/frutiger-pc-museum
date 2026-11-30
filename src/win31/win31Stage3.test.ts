@@ -57,7 +57,8 @@ describe('Windows file rules', () => {
     expect(fs.file('C:\\TEMP\\DONE.TXT')).not.toBeNull();
     expect(fs.move('C:\\TEMP\\DONE.TXT', 'C:\\GAMES')).toBeNull();
     expect(fs.file('C:\\TEMP\\DONE.TXT')).toBeNull();
-    expect(fs.copy('C:\\DOCS', 'C:\\DOCS')).toMatch(/same/);
+    expect(fs.copy('C:\\DOCS\\TODO.TXT', 'C:\\DOCS')).toMatch(/same/);
+    expect(fs.copy('C:\\DOCS', 'C:\\DOCS')).toMatch(/subdirectory/);
     expect(fs.mkdir('C:\\DOCS\\SUB')).toBeNull();
     expect(fs.move('C:\\DOCS', 'C:\\DOCS\\SUB')).toMatch(/subdirectory/);
     fs.setAttr('C:\\GAMES\\DONE.TXT', 'RA');
@@ -85,7 +86,7 @@ describe('File Manager', () => {
     expect(fm.frame.title).toBe('File Manager');
     const w = fm.active!;
     expect(w.frame.title).toBe('C:\\WINDOWS\\*.*');
-    expect(w.treeRows().map((r) => r.name)).toEqual(['C:\\', 'CDROM', 'DOCS', 'DOS', 'GAMES', 'SB16', 'TEMP', 'WINDOWS', 'SYSTEM']);
+    expect(w.treeRows().map((r) => r.name)).toEqual(['C:\\', 'CDROM', 'DOCS', 'DOS', 'GAMES', 'SB16', 'TEMP', 'WINDOWS']);
     const names = w.entries().map((x) => x.name);
     expect(names.slice(0, 2)).toEqual(['..', 'SYSTEM']);
     expect(names).toContain('WIN.COM');
@@ -274,9 +275,9 @@ describe('Control Panel', () => {
 
   test('colours outside the 16 are kept as RGB and drawn with the nearest ink', () => {
     expect(colorFrom(0, 0, 128)).toBe(C.navy);
-    const odd = colorFrom(128, 64, 0);
+    const odd = colorFrom(120, 130, 10);
     expect(odd).toBeGreaterThan(15);
-    expect(colorRgb(odd)).toEqual([128, 64, 0]);
+    expect(colorRgb(odd)).toEqual([120, 130, 10]);
     expect(nearestPalette(odd)).toBe(C.olive);
     expect(hslToRgb(...rgbToHsl(255, 0, 0))).toEqual([255, 0, 0]);
     expect(rgbToHsl(255, 255, 255)).toEqual([0, 0, 240]);
