@@ -141,7 +141,7 @@ describe('failures', () => {
     pad.edit.insert('unsaved');
     const d = gpf(ui, () => 0.5)!;
     run(e, 0.1);
-    const text = d.spec.ctls.map((c) => c.text ?? '').join(' ');
+    const text = d.spec.ctls.map((c) => c.text ?? '').join(' ').replace(/\s+/g, ' ');
     expect(text).toMatch(/NOTEPAD caused a General Protection Fault in module [A-Z0-9]+\.(EXE|DLL) at [0-9A-F]{4}:[0-9A-F]{4}\./);
     press(d, 'Close');
     run(e, 0.1);
@@ -253,7 +253,7 @@ describe('turbo', () => {
       tFast += 0.05;
     }
     const slow = windows();
-    slow.e.turboToggle();
+    slow.e.toggleTurbo();
     slow.ui.exec('NOTEPAD.EXE', {});
     let tSlow = 0;
     while (slow.ui.isBusy && tSlow < 10) {
