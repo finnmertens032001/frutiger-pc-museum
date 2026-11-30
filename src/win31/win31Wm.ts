@@ -142,7 +142,7 @@ function drawTitleBtn(g: Gfx, x: number, y: number, kind: 'min' | 'max' | 'resto
   const tri = (ty: number, up: boolean) => {
     for (let i = 0; i < 4; i++) {
       const w = up ? 1 + i * 2 : 7 - i * 2;
-      g.fill(x + 8 - (w - 1) / 2, ty + i, w, 1, C.black);
+      g.fill(x + 8 - (w - 1) / 2, y + ty + i, w, 1, C.black);
     }
   };
   if (kind === 'min') tri(7, false);
